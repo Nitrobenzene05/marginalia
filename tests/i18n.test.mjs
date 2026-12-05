@@ -31,6 +31,8 @@ test('index.html static text is covered, brand and navigation use the agreed Jap
   assert.equal(ja['书库'], '書庫');
   assert.equal(ja['找论文'], '論文を探す');
   assert.equal(ja['复习'], '復習');
+  assert.equal(ja['简体中文'], '中国語', 'language names shown in Japanese text');
+  assert.equal(ja['Google 云端硬盘'], 'Google Drive');
 });
 
 test('t fills positional values and only translates in Japanese mode', () => {

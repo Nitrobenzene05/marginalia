@@ -247,8 +247,10 @@
 [data-hl-tone="3"], [data-hl-tone="7"] { --hl-ink: var(--hl-s3-ink); --hl-bg: var(--hl-s3-bg); }
 [data-hl-tone="4"], [data-hl-tone="8"] { --hl-ink: var(--hl-s4-ink); --hl-bg: var(--hl-s4-bg); }
 .hl-badge {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   min-width: 24px;
   min-height: 24px;
   margin: 0 var(--space-1);
@@ -290,6 +292,13 @@
 .an-card :is(h3, h4) { font-size: var(--text-body); }
 .an-card > :is(header, section) { display: grid; gap: var(--space-1); }
 .an-card .an-kind { color: var(--hl-ink, var(--title)); font-size: var(--text-xs); }
+.an-card .an-kind { display: flex; align-items: center; gap: var(--space-2); }
+.an-no {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding-inline: 5px;
+  border: 1px solid var(--hl-ink, var(--line-interactive)); border-radius: var(--radius-pill);
+  font: var(--text-xs)/1 var(--font-display); font-variant-numeric: tabular-nums;
+}
+.hl-no { font-variant-numeric: tabular-nums; }
 .an-card blockquote {
   margin: 0;
   padding: var(--space-2);

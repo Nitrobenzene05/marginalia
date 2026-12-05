@@ -86,6 +86,11 @@
 }
 body.reading .scene-sky::after { opacity: 1; }
 body.reading #scene :is(.star-chart, .scene-shards, .scene-glow) { opacity: 0; }
+/* Hidden layers leave the compositor: the shards' backdrop blur and the rotating charts cost GPU memory even at opacity 0. */
+body.reading #scene :is(.star-chart, .scene-shards, .scene-glow) {
+  visibility: hidden;
+  transition: opacity 360ms var(--sc-ease-reveal), visibility 0s linear 360ms;
+}
 body.reading #scene :is(.star-chart, .scene-shards i),
 body:has(#review:not([hidden])) #scene :is(.star-chart, .scene-shards i),
 body.scene-paused :is(.star-chart, .scene-shards i, .star-intro, .book-opening-line i) { animation-play-state: paused; }

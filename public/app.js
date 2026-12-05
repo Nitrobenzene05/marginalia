@@ -888,8 +888,7 @@ function stopPaperWork() {
   setAltOriginal(false);
   for (const ctl of state.translations.values()) ctl.abort();
   state.translations.clear();
-  pdfView?.observer?.disconnect();
-  if (pdfView) clearTimeout(pdfView.renderTimer);
+  if (pdfView) releasePdfView(pdfView);
   pdfView = null;
   state.doc?.destroy().catch(console.error);
   state.doc = null;
@@ -2671,20 +2670,42 @@ $('#pdfview').addEventListener('scroll', () => clearInk(false), { passive: true 
 
 function syncPdfView() {
   if (pdfView && pdfView.paper !== state.paper) {
-    pdfView.observer?.disconnect();
-    clearTimeout(pdfView.renderTimer);
+    releasePdfView(pdfView);
     pdfView = null;
   }
-  if (state.view !== 'pdf' || !state.paper) return;
+  if (state.view !== 'pdf' || !state.paper) {
+    // A hidden PDF view keeps no page bitmaps; they are redrawn when the view comes back.
+    pdfView?.slots?.forEach(releasePdfPage);
+    return;
+  }
   if (!pdfView || !$('#pdfview').childElementCount) return renderPdfView();
-  if (pdfView?.pages?.isConnected) layoutPdfView(pdfView);
+  if (pdfView?.pages?.isConnected) {
+    layoutPdfView(pdfView);
+    renderNearbyPdfPages(pdfView);
+  }
+}
+
+// Each rendered page is a canvas of width x height x dpr² x 4 bytes (about 8 MB for a letter page at 1.4x on a
+// 1.5x screen). Pages far from the viewport give their bitmap back; the slot keeps its size so scrolling is stable.
+function releasePdfPage(slot) {
+  if (!slot?.content) return;
+  for (const canvas of slot.content.querySelectorAll('canvas')) canvas.width = canvas.height = 0;
+  slot.content = null;
+  slot.renderedScale = 0;
+  slot.requestedRevision = null;
+  slot.holder.replaceChildren();
+}
+function releasePdfView(view) {
+  view.observer?.disconnect();
+  view.keeper?.disconnect();
+  clearTimeout(view.renderTimer);
+  view.slots?.forEach(releasePdfPage);
 }
 async function renderPdfView() {
   const paper = state.paper;
   if (!paper || state.view !== 'pdf') return;
   const box = $('#pdfview');
-  pdfView?.observer?.disconnect();
-  clearTimeout(pdfView?.renderTimer);
+  if (pdfView) releasePdfView(pdfView);
   const view = pdfView = { paper, box, scale: 0, revision: 0, nearby: new Set() };
   if (!paper.pdf && !state.doc && !(await fetchMissingPdf(paper, box))) return;
   const isCurrent = () => pdfView === view && state.paper === paper;
@@ -2713,10 +2734,18 @@ async function renderPdfView() {
       }
       renderNearbyPdfPages(view);
     }, { root: box, rootMargin: '600px 0px' });
-    for (const slot of view.slots) view.observer.observe(slot.holder);
+    view.keeper = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) releasePdfPage(view.slots[Number(entry.target.dataset.n) - 1]);
+      }
+    }, { root: box, rootMargin: '2400px 0px' });
+    for (const slot of view.slots) {
+      view.observer.observe(slot.holder);
+      view.keeper.observe(slot.holder);
+    }
   } catch (e) {
     if (!isCurrent()) return;
-    view.observer?.disconnect();
+    releasePdfView(view);
     view.doc?.destroy().catch(console.error);
     if (state.doc === view.doc) state.doc = null;
     console.error(e);
@@ -3430,8 +3459,8 @@ const otherLang = data => !!data && (data.lang || 'zh-CN') !== getLang();
 function langBadge(data, regenerate) {
   if (!otherLang(data)) return null;
   return h('p', { class: 'lang-badge' },
-    h('span', { class: 'chip' }, t('以{0}生成', langMeta(data.lang || 'zh-CN').label)),
-    regenerate ? h('button', { type: 'button', class: 'btn ghost sm', onclick: regenerate }, t('用{0}重新生成', langMeta().label)) : null);
+    h('span', { class: 'chip' }, t('以{0}生成', t(langMeta(data.lang || 'zh-CN').label))),
+    regenerate ? h('button', { type: 'button', class: 'btn ghost sm', onclick: regenerate }, t('用{0}重新生成', t(langMeta().label))) : null);
 }
 
 function renderCard({ word, ctx, data, loading, error, animate, reveal, reparse }) {
@@ -3664,7 +3693,7 @@ function indexReaderHighlights() {
       const tone = index % 4 + 1;
       const mark = kind === 'source' ? sourceMarks[Number(item.id.slice(1)) - 1] : kind === 'metric' ? '◆' : '★';
       const name = item.name || item.title || highlightKinds[kind];
-      highlightState.entries.push({ ...item, kind, tone, mark, name, refs });
+      highlightState.entries.push({ ...item, kind, tone, mark, name, refs, no: highlightState.entries.length + 1 });
     }
   }
   if (!highlightState.entries.some(entry => entry.id === highlightState.focus)) highlightState.focus = null;
@@ -3704,16 +3733,16 @@ function refreshHighlightRanges() {
       block.prepend(wrapper);
     }
     const next = [...entries];
-    const badgeKey = JSON.stringify(next.map(({ id, kind, name, tone }) => [id, kind, name, tone]));
+    const badgeKey = JSON.stringify(next.map(({ id, kind, name, tone, no }) => [id, kind, name, tone, no]));
     if (wrapper.dataset.entries !== badgeKey) {
       wrapper.replaceChildren(...next.map(entry => h('button', {
         type: 'button', class: 'hl-badge', dataset: { entry: entry.id, ...highlightAttrs(entry) },
-        title: entry.name, 'aria-label': entry.name,
+        title: `${entry.no}. ${entry.name}`, 'aria-label': `${entry.no}. ${entry.name}`,
         onclick: () => {
           const current = highlightState.entries.find(item => item.id === entry.id);
           if (current) openHighlightEntry(current, { fromReader: true });
         },
-      }, entry.mark)));
+      }, h('span', { class: 'hl-mark', 'aria-hidden': 'true' }, entry.mark), h('span', { class: 'hl-no number' }, entry.no))));
       wrapper.dataset.entries = badgeKey;
     }
     for (const button of wrapper.children) {
@@ -3979,6 +4008,7 @@ function highlightCard(entry) {
   const expanded = !isSource || focus === entry.id;
   const sections = new Set(entry.refs.map(ref => ref.sectionId)).size;
   const label = isSource ? t('{0} 同一数据来源 · 横跨 {1} 节 / {2} 处', entry.mark, sections, entry.refs.length) : highlightKinds[entry.kind];
+  const kind = h('span', { class: 'an-kind' }, h('span', { class: 'an-no number' }, entry.no), label);
   const jumps = entry.refs.map(ref => h('li', {},
     h('button', { type: 'button', class: 'btn link', onclick: () => jumpToHighlight(ref) }, '§ ' + ref.sectionTitle + ' →'),
     h('blockquote', {}, ref.quote), ref.role ? h('p', { class: 'hint' }, ref.role) : null));
@@ -3986,8 +4016,8 @@ function highlightCard(entry) {
     dataset: { entry: entry.id, ...highlightAttrs(entry) }, 'aria-current': focus === entry.id ? 'true' : null },
     h('header', {}, isSource ? h('h3', {}, h('button', { type: 'button', class: 'btn link an-source-toggle',
       'aria-expanded': String(expanded), onclick: () => openHighlightEntry(entry) },
-      h('span', { class: 'an-kind' }, label), h('span', {}, entry.name)))
-      : [h('span', { class: 'an-kind' }, label), h('h3', {}, entry.name)]),
+      kind, h('span', {}, entry.name)))
+      : [kind, h('h3', {}, entry.name)]),
     expanded && isSource ? h('section', {}, h('h4', {}, t('为什么这几种方法都用它')), h('p', {}, entry.why || t('未给出共用原因。'))) : null,
     expanded ? h('section', {}, isSource ? h('h4', {}, t('文中出现位置')) : null, h('ul', {}, jumps)) : null);
 }
@@ -4206,7 +4236,7 @@ function renderVocab() {
           await store.deleteWord(w.word); await refreshVocab();
           toast(t('已将「{0}」移出收藏词', w.display || w.word), { label: t('撤销'), run: async () => { await store.updateWord(w); await refreshVocab(); } });
         } }, t('移出')),
-        h('span', { class: 'm' }, [w.meaning || t('（未解析）'), w.domain].filter(Boolean).join(' · ')));
+        h('span', { class: 'm' }, (tx => [tx?.meaning || (w.meaning ? t('（{0}释义）', t(langMeta(w.lang || 'zh-CN').label)) : t('（未解析）')), tx?.domain].filter(Boolean).join(' · '))(wordText(w).text)));
     }));
     if (!items.length) ul.append(h('li', { class: 'pane-empty' },
       h('p', { class: 'hint' }, t('没有匹配的词。可以清空筛选，查看全部收藏词。')),
@@ -5780,20 +5810,73 @@ function reviewFace(w, flipped) {
     card.append(h('div', { class: 'ctx' }, q, toggle));
   }
   if (flipped) {
-    const back = h('div', { class: 'back' },
-      h('div', { class: 'card-sec' }, h('h3', {}, t('释义')), h('p', {}, w.meaning || t('这个词还没有释义，可在收藏词中打开所属论文后解析。'))),
-      w.domain || w.domainExplain ? h('div', { class: 'card-sec' }, h('h3', {}, t('所属领域')), w.domain ? h('span', { class: 'field-tag' }, w.domain) : null, h('p', {}, w.domainExplain || '')) : null,
-      w.role ? h('div', { class: 'card-sec' }, h('h3', {}, t('本文作用')), h('p', {}, w.role)) : null);
-    card.append(back);
+    card.append(reviewBack(w));
     const c = w.srs || srs.newCard(0);
     const labels = [t('忘了'), t('模糊'), t('记得'), t('很熟')];
     card.append(h('div', { class: 'actions' }, labels.map((l, g) => h('button', { class: 'btn ghost grade', onclick: () => grade(g) },
       h('span', {}, h('span', { class: 'kbd number' }, g + 1), ' ', l), h('small', {}, fmtInterval(srs.review(c, g)))))));
   } else {
+    ensureReviewTranslation(w)?.catch(() => {});
     card.append(h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: flipReview, 'aria-keyshortcuts': 'Space Enter' }, t('显示解析 '),
       h('span', { class: 'kbd', style: 'color:inherit;border-color:currentColor' }, 'Space'))));
   }
   return card;
+}
+
+// A word saved while the interface was in the other language: review shows a definition in the current language.
+// It is generated once (prefetched while the front is shown), stored on the entry as tr[lang] and synced with it.
+const reviewTranslating = new Map();
+function wordText(w) {
+  const lang = getLang();
+  if (!w.meaning || (w.lang || 'zh-CN') === lang) return { text: w, foreign: false };
+  return { text: w.tr?.[lang] || null, foreign: true };
+}
+function ensureReviewTranslation(w) {
+  const lang = getLang();
+  if (wordText(w).text || !llm.hasKey()) return null;
+  if (reviewTranslating.has(w.word)) return reviewTranslating.get(w.word);
+  const job = (async () => {
+    const paper = w.paperId ? await store.getPaper(w.paperId).catch(() => null) : null;
+    const data = await llm.explainWord({ word: w.display || w.word, sentence: w.context || '', section: w.sectionTitle || '',
+      paper: paper || { id: w.paperId || undefined, title: w.paperTitle || '' } }, { lang });
+    const tr = { meaning: data.meaning || '', domain: data.domain?.field || '', domainExplain: data.domain?.explain || '', role: data.role || '' };
+    const latest = state.vocab.get(w.word) || w;
+    const updated = { ...latest, tr: { ...latest.tr, [lang]: tr } };
+    await store.updateWord(updated);
+    state.vocab.set(updated.word, updated);
+    rv.queue = rv.queue.map(x => (x.word === w.word ? { ...x, tr: updated.tr } : x));
+    return updated;
+  })().finally(() => reviewTranslating.delete(w.word));
+  reviewTranslating.set(w.word, job);
+  return job;
+}
+function reviewBack(w) {
+  const { text, foreign } = wordText(w);
+  if (!text) {
+    const here = langMeta(), from = langMeta(w.lang || 'zh-CN');
+    const back = h('div', { class: 'back' });
+    const refresh = () => {
+      const current = rv.queue[rv.i];
+      if (back.isConnected && current?.word === w.word) back.replaceWith(reviewBack(current));
+    };
+    const generate = () => {
+      back.replaceChildren(h('div', { class: 'card-sec' }, h('h3', {}, t('释义')),
+        h('p', { role: 'status', class: 'reflow-working' }, t('正在用{0}生成释义…', t(here.label)))));
+      ensureReviewTranslation(w).then(refresh, () => {
+        back.replaceChildren(h('div', { class: 'card-sec' }, h('h3', {}, t('释义')), h('p', {}, t('{0}释义生成失败。', t(here.label))),
+          h('button', { type: 'button', class: 'btn ghost sm', onclick: generate }, t('重试'))));
+      });
+    };
+    if (llm.hasKey()) generate();
+    else back.append(h('div', { class: 'card-sec' }, h('h3', {}, t('释义')),
+      h('p', {}, t('这个词只有{0}释义。配置 API 后可以用{1}生成。', t(from.label), t(here.label))),
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: openSettings }, t('打开 API 设置'))));
+    return back;
+  }
+  return h('div', { class: 'back' + (foreign ? ' is-translated' : '') },
+    h('div', { class: 'card-sec' }, h('h3', {}, t('释义')), h('p', {}, text.meaning || t('这个词还没有释义，可在收藏词中打开所属论文后解析。'))),
+    text.domain || text.domainExplain ? h('div', { class: 'card-sec' }, h('h3', {}, t('所属领域')), text.domain ? h('span', { class: 'field-tag' }, text.domain) : null, h('p', {}, text.domainExplain || '')) : null,
+    text.role ? h('div', { class: 'card-sec' }, h('h3', {}, t('本文作用')), h('p', {}, text.role)) : null);
 }
 
 function flipReview() {
@@ -6163,7 +6246,7 @@ function folderBlock() {
   loadFolderSuggestions();
   const picks = (fd.suggest || []).slice(0, 3).map(item =>
     h('button', { type: 'button', class: 'folder-pick', disabled: fd.busy || undefined, onclick: () => useSyncFolder(item.folder, { create: true }) },
-      h('b', {}, t('用 {0} 同步', item.label)), h('small', {}, item.folder)));
+      h('b', {}, t('用 {0} 同步', t(item.label))), h('small', {}, item.folder)));
   const typing = fd.typing && h('form', { class: 'folder-type', onsubmit: e => {
     e.preventDefault();
     useSyncFolder($('#folder-path').value.trim(), { create: true });

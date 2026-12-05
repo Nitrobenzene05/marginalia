@@ -6,7 +6,7 @@ export const LANGS = [
   { code: 'zh-CN', label: '简体中文', sub: 'SIMPLIFIED CHINESE', short: '中',
     hint: '左右拖动切换 · ← → / Enter · Esc 取消', name: '切换语言' },
   { code: 'ja', label: '日本語', sub: 'にほんご · JAPANESE', short: '日',
-    hint: '左右にドラッグで切替 · ← → / Enter · Esc キャンセル', name: '言語を切替' },
+    hint: '左右にドラッグで切り替え · ← → / Enter · Esc キャンセル', name: '言語を切り替え' },
 ];
 
 const STORAGE_KEY = 'marginalia.lang';

@@ -134,5 +134,6 @@ export async function renderPage(doc, n, container, scale = 1.4) {
   await page.render({ canvasContext: ctx, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
   const tl = new pdfjsLib.TextLayer({ textContentSource: page.streamTextContent(), container: textDiv, viewport: vp });
   await tl.render();
+  page.cleanup(); // drop the page's operator list and decoded images; the bitmap is already on the canvas
   return wrap;
 }
