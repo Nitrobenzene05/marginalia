@@ -920,3 +920,20 @@ body.reading .topbar { background: var(--topbar-glass); backdrop-filter: blur(14
 :root[data-reduce-motion] .reflow-working::after { animation: none; }
 :root[data-reduce-motion] :is(.reflow-label, .reflow-menu-items) { animation-duration: 150ms; }
 
+
+/* Folder sync in the account popover */
+.folder-sync { display: grid; gap: var(--space-2); }
+.folder-sync .folder-path { font: var(--text-xs)/1.4 var(--font-mono); color: var(--text); overflow-wrap: anywhere; background: var(--accent-weak); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); }
+.folder-picks { display: grid; gap: var(--space-2); }
+.folder-pick { display: grid; gap: 2px; text-align: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-2); border-radius: var(--radius-md); background: var(--card); color: var(--text); cursor: pointer; transition: border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out); }
+.folder-pick:hover { border-color: var(--accent); background: var(--accent-weak); }
+.folder-pick b { font-weight: var(--fw-medium); color: var(--title); }
+.folder-pick small { font: var(--text-caption)/1.4 var(--font-mono); color: var(--muted); overflow-wrap: anywhere; }
+.folder-type { display: flex; gap: var(--space-2); }
+.folder-type .input { flex: 1; min-width: 0; }
+.folder-sync .check { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-body); }
+.folder-sync .check small { display: block; color: var(--muted); font-size: var(--text-xs); }
+.google-alt { border-top: 1px solid var(--line); margin-top: var(--space-3); padding-top: var(--space-3); }
+.google-alt > summary { cursor: pointer; color: var(--muted); font-size: var(--text-body); list-style-position: inside; }
+.google-alt[open] > summary { margin-bottom: var(--space-2); }
+.google-alt > :not(summary) + :not(summary) { margin-top: var(--space-2); }

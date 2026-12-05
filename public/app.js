@@ -9,6 +9,7 @@ import * as rawStore from './core/store.js';
 import * as srs from './core/srs.js';
 import * as llm from './core/llm.js';
 import * as google from './core/google.js';
+import * as folderSync from './core/folder.js';
 import * as scholar from './core/scholar.js';
 import { syncNow } from './core/sync.js';
 import { wordBoundsAt } from './core/word-boundary.js';
@@ -92,6 +93,7 @@ const state = {
   vocabFilter: 'all', vocabQuery: '',
   shelf: [],        // paper summaries, refreshed by refreshShelfCount
   account: { status: null, waiting: false, syncing: false, lastSync: null, syncError: null, expired: false },
+  folder: { folder: null, available: false, suggest: null, busy: false, typing: false },
 };
 
 const revealEase = 'cubic-bezier(.22,1,.36,1)';
@@ -303,6 +305,7 @@ async function boot() {
   startIntro();
   homeArt = mountHomeArt($('#empty'), { titles: [] });
   await initAccount();
+  await initFolderSync();
   await restorePendingProgress();
   await refreshVocab();
   refreshApiState();
@@ -314,8 +317,12 @@ async function boot() {
     await offerGuestMerge(state.account.status.user);
     await reloadLibrary();
     runSync({ quiet: true });
-  }
+  } else if (state.folder.folder) runSync({ quiet: true });
   setInterval(() => { if (!document.hidden) runSync({ quiet: true }); }, 5 * 60 * 1000);
+  // Another computer may have written to the shared folder while this window was in the background.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && syncBackend() === 'folder') scheduleSync(800);
+  });
 }
 
 let homeArt = null;
@@ -5991,6 +5998,118 @@ function loginHelp(st) {
     h('button', { type: 'button', class: 'btn ghost sm', onclick: () => google.openOutside('https://console.cloud.google.com/auth/audience').catch(() => toast('无法打开浏览器，请手动访问 console.cloud.google.com/auth/audience。')) }, '打开「受众」页 ↗'));
 }
 
+// ---------- folder sync ----------
+const folderKeyPref = 'marginalia.folderSyncKey';
+const folderKeyAllowed = () => localStorage.getItem(folderKeyPref) === '1';
+
+async function initFolderSync() {
+  try { Object.assign(state.folder, await folderSync.status()); }
+  catch { state.folder.folder = null; }
+  renderAccount();
+}
+
+async function loadFolderSuggestions() {
+  if (state.folder.suggest) return;
+  state.folder.suggest = [];
+  try { state.folder.suggest = await folderSync.suggest(); } catch { /* older server */ }
+  renderAccount();
+}
+
+async function useSyncFolder(folder, { create = false } = {}) {
+  if (!folder || state.folder.busy) return;
+  state.folder.busy = true;
+  renderAccount();
+  try {
+    const next = await folderSync.setFolder(folder, { create });
+    Object.assign(state.folder, next, { typing: false });
+    state.account.syncError = null;
+    state.account.lastSync = null;
+    toast(`已开始用「${next.folder}」同步。在其他电脑上选同一个文件夹即可。`);
+    runSync();
+  } catch (e) {
+    toast(`无法使用这个文件夹：${e.message}`);
+  } finally {
+    state.folder.busy = false;
+    renderAccount();
+  }
+}
+
+async function pickSyncFolder() {
+  if (window.marginaliaApp?.chooseFolder) {
+    const folder = await window.marginaliaApp.chooseFolder(state.folder.folder || state.folder.suggest?.[0]?.root || '');
+    if (folder) useSyncFolder(folder, { create: true });
+    return;
+  }
+  // The web version cannot open a native picker: type the path instead.
+  state.folder.typing = true;
+  renderAccount();
+  $('#folder-path')?.focus();
+}
+
+async function stopFolderSync() {
+  if (state.folder.busy) return;
+  state.account.syncCtl?.abort();
+  await state.account.syncWork?.catch(() => {});
+  try {
+    Object.assign(state.folder, await folderSync.setFolder(''));
+    state.account.syncError = null;
+    toast('已停止文件夹同步。文件夹里的数据保持不变，本机数据也不受影响。');
+  } catch (e) { toast(`无法停止同步：${e.message}`); }
+  renderAccount();
+  if (syncBackend() === 'google') scheduleSync(1000);
+}
+
+/** "刚刚" / "5 分钟前" / "3 小时前" / "12月4日 14:05" for a past timestamp. */
+function ago(at) {
+  const s = Math.max(0, (Date.now() - at) / 1000);
+  if (s < 60) return '刚刚';
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+  const d = new Date(at);
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function folderBlock() {
+  const fd = state.folder, acc = state.account;
+  const kicker = h('p', { class: 'label-caps' }, '同步文件夹');
+  if (fd.folder) {
+    const line = !fd.available ? '找不到这个文件夹，请确认网盘客户端已启动'
+      : acc.syncing ? '正在同步…'
+      : acc.syncError ? '同步失败 · 点「立即同步」重试'
+      : acc.lastSync ? `上次同步：${ago(acc.lastSync)}` : '尚未同步';
+    const keyBox = h('input', { type: 'checkbox', checked: folderKeyAllowed() || undefined, onchange: e => {
+      localStorage.setItem(folderKeyPref, e.target.checked ? '1' : '0');
+      touchAccountSettings('llm');
+    } });
+    return h('section', { class: 'folder-sync' }, kicker,
+      h('h3', {}, '正在用文件夹同步'),
+      h('p', { class: 'folder-path', title: fd.folder }, fd.folder),
+      h('p', { class: 'sync-line' + (acc.syncError || !fd.available ? ' bad' : '') }, line),
+      acc.syncError ? h('p', { class: 'form-msg bad' }, acc.syncError) : null,
+      h('label', { class: 'check' }, keyBox, h('span', {}, '同时同步 API Key', h('small', {}, '会以明文写进这个文件夹，只在文件夹仅你自己可见时勾选。'))),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn ghost', disabled: acc.syncing || undefined, onclick: () => runSync() }, acc.syncing ? '同步中…' : '立即同步'),
+        h('button', { class: 'btn link', onclick: pickSyncFolder }, '更换文件夹'),
+        h('button', { class: 'btn link', onclick: stopFolderSync }, '停止同步')));
+  }
+  loadFolderSuggestions();
+  const picks = (fd.suggest || []).slice(0, 3).map(item =>
+    h('button', { type: 'button', class: 'folder-pick', disabled: fd.busy || undefined, onclick: () => useSyncFolder(item.folder, { create: true }) },
+      h('b', {}, `用 ${item.label} 同步`), h('small', {}, item.folder)));
+  const typing = fd.typing && h('form', { class: 'folder-type', onsubmit: e => {
+    e.preventDefault();
+    useSyncFolder($('#folder-path').value.trim(), { create: true });
+  } },
+    h('input', { id: 'folder-path', class: 'input', placeholder: '例如 G:\\我的云端硬盘\\Marginalia', 'aria-label': '同步文件夹路径' }),
+    h('button', { class: 'btn primary', type: 'submit' }, '使用'));
+  return h('section', { class: 'folder-sync' }, kicker,
+    h('h3', {}, '用网盘文件夹同步'),
+    h('p', {}, '选一个由 Google 云端硬盘、OneDrive、Dropbox 或 iCloud 同步的文件夹。书架、笔记、收藏词和 PDF 原文件会通过它同步到你的其他电脑，不需要登录。'),
+    picks.length ? h('div', { class: 'folder-picks' }, ...picks) : null,
+    typing || null,
+    h('div', { class: 'row' }, h('button', { class: 'btn ghost', disabled: fd.busy || undefined, onclick: pickSyncFolder }, picks.length ? '选择其他文件夹…' : '选择文件夹…')));
+}
+
 function renderAccount() {
   const acc = state.account, st = acc.status || {};
   const card = $('#account-card');
@@ -6038,8 +6157,13 @@ function renderAccount() {
       googleButton(startLogin),
       loginHelp(st)];
   }
-  card.replaceChildren(kicker, ...[body].flat().filter(Boolean));
-  $('#btn-account').textContent = st.signedIn ? st.user?.name || st.user?.email || 'Google 账号' : acc.expired ? '登录过期' : 'Google 账号';
+  const google = h('details', { class: 'google-alt', open: st.signedIn || acc.waiting || acc.expired || undefined },
+    h('summary', {}, state.folder.folder ? 'Google 账号（已改用文件夹同步）' : '或者用 Google 账号同步'),
+    state.folder.folder && st.signedIn ? h('p', { class: 'hint' }, '设置了同步文件夹后，Google Drive 云同步暂停；仍可从 Drive 导入 PDF。') : null,
+    kicker, ...[body].flat().filter(Boolean));
+  card.replaceChildren(folderBlock(), google);
+  $('#btn-account').textContent = state.folder.folder ? '同步'
+    : st.signedIn ? st.user?.name || st.user?.email || 'Google 账号' : acc.expired ? '登录过期' : '同步';
   renderSyncBadge();
   if ($('#dlg-import').open && !$('#ipane-drive').hidden) renderDrivePane({ reload: false });
 }
@@ -6048,12 +6172,17 @@ function renderSyncBadge() {
   const acc = state.account, st = acc.status || {};
   const b = $('#btn-sync');
   let s, ico, lbl, tip;
-  if (st.signedIn && acc.syncing) { s = 'syncing'; ico = '↻'; lbl = '同步中'; tip = '正在与 Google Drive 同步书架、评注与收藏词…'; }
+  const fd = state.folder.folder;
+  if (fd && acc.syncing) { s = 'syncing'; ico = '↻'; lbl = '同步中'; tip = `正在与同步文件夹 ${fd} 同步…`; }
+  else if (fd && (acc.syncError || !state.folder.available)) { s = 'error'; ico = '✕'; lbl = '同步失败'; tip = `${acc.syncError || '找不到同步文件夹'}。点击立即重试。`; }
+  else if (fd && acc.lastSync) { s = 'ok'; ico = '✓'; lbl = '已同步'; tip = `已同步到文件夹 ${fd} · 上次同步：${ago(acc.lastSync)}（点击立即同步）`; }
+  else if (fd) { s = 'off'; ico = '○'; lbl = '尚未同步'; tip = `同步文件夹：${fd}（点击立即同步）`; }
+  else if (st.signedIn && acc.syncing) { s = 'syncing'; ico = '↻'; lbl = '同步中'; tip = '正在与 Google Drive 同步书架、评注与收藏词…'; }
   else if (st.signedIn && acc.syncError) { s = 'error'; ico = '✕'; lbl = '同步失败'; tip = `上次同步失败：${acc.syncError}。点击立即重试。`; }
   else if (st.signedIn && acc.lastSync) { s = 'ok'; ico = '✓'; lbl = '已同步'; tip = `已同步到 Google Drive · 上次同步：${ago(acc.lastSync)}（点击立即同步）`; }
   else if (st.signedIn) { s = 'off'; ico = '○'; lbl = '尚未同步'; tip = '已登录 Google · 尚未同步（点击立即同步）'; }
   else if (acc.expired) { s = 'error'; ico = '✕'; lbl = '登录过期'; tip = 'Google 登录已过期，云同步已暂停。点击打开 Google 账号重新登录。'; }
-  else { s = 'off'; ico = '○'; lbl = '未登录'; tip = st.configured ? '当前为访客模式，数据仅保存在本机。点击打开 Google 账号登录。' : '尚未配置 Google 同步，数据仅保存在本机。点击前往设置。'; }
+  else { s = 'off'; ico = '○'; lbl = '未同步'; tip = '数据目前只保存在这台电脑。点击选择一个网盘文件夹来同步。'; }
   b.dataset.state = s;
   b.title = tip;
   b.setAttribute('aria-label', `${lbl}。${tip}`);
@@ -6063,8 +6192,7 @@ function renderSyncBadge() {
 
 function onSyncBadge() {
   const acc = state.account, st = acc.status || {};
-  if (st.signedIn) { if (!acc.syncing) runSync(); return; }
-  if (!st.configured && !acc.expired) { openGoogleSetup(); return; }
+  if (syncBackend()) { if (!acc.syncing) runSync(); return; }
   toggleAccount(true);
   $('#account-card button')?.focus();
 }
@@ -6367,13 +6495,20 @@ async function reloadLibrary() {
 
 // ---------- cloud sync ----------
 let syncTimer;
+/** Where this library syncs: a chosen folder wins over the Google account, so the two never fight. */
+function syncBackend() {
+  if (state.folder.folder) return 'folder';
+  const acc = state.account;
+  return acc.status?.signedIn && !acc.signingOut && !acc.expired ? 'google' : null;
+}
 function scheduleSync(delay = 5000) {
-  if (!state.account.status?.signedIn || state.account.signingOut || state.account.expired) return;
+  if (!syncBackend()) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => runSync({ quiet: true }), delay);
 }
 
-function syncMessage(e) {
+function syncMessage(e, backend = 'google') {
+  if (backend === 'folder') return e.message?.replace(/[。！!？?]+$/, '') || '无法读写同步文件夹';
   if (e.status === 0) return '无法连接 Google Drive';
   if (e.status === 403 || e.status === 429 || e.status === 507) return 'Google Drive 暂时限流或空间不足';
   return e.message?.replace(/[。！!？?]+$/, '') || '暂时无法完成同步';
@@ -6394,7 +6529,8 @@ async function handleAuthExpired() {
 
 async function runSync({ quiet = false } = {}) {
   const acc = state.account;
-  if (!acc.status?.signedIn || acc.expired || acc.signingOut) return;
+  const backend = syncBackend();
+  if (!backend) return;
   if (acc.syncing) { acc.again = true; return; }
   clearTimeout(syncTimer);
   const ctl = acc.syncCtl = new AbortController();
@@ -6403,13 +6539,25 @@ async function runSync({ quiet = false } = {}) {
   renderAccount();
   const db = rawStore.currentDatabase();
   try {
+    const source = backend === 'folder' ? folderSync.syncApi : google.syncApi;
     const api = {
-      list: () => google.syncApi.list(signal),
-      get: name => google.syncApi.get(name, signal),
-      put: (name, value) => google.syncApi.put(name, value, signal),
+      list: () => source.list(signal),
+      get: name => source.get(name, signal),
+      put: (name, value) => source.put(name, value, signal),
     };
-    const settings = { get: accountSettings, apply: applyAccountSettings };
-    const work = acc.syncWork = syncNow({ api, store: rawStore, settings });
+    // The API key goes into a shared folder only when the user ticks the box for it.
+    const settings = backend === 'folder'
+      ? { get: () => folderSync.folderSettings(accountSettings(), folderKeyAllowed()), apply: applyAccountSettings }
+      : { get: accountSettings, apply: applyAccountSettings };
+    const work = acc.syncWork = (async () => {
+      const result = await syncNow({ api, store: rawStore, settings });
+      if (backend === 'folder') {
+        const pdfs = await folderSync.syncPdfs({ api: folderSync.syncApi, store: rawStore, signal });
+        result.files.downloaded += pdfs.downloaded;
+        result.pdfs = pdfs;
+      }
+      return result;
+    })();
     const res = await work;
     if (signal.aborted || rawStore.currentDatabase() !== db) return;
     acc.syncError = null;
@@ -6420,7 +6568,7 @@ async function runSync({ quiet = false } = {}) {
       refreshApiState();
       if (!state.paper) renderRecs();
       if (state.paper && !state.paper.analysis) renderNotes();
-      if (!quiet || (!hadKey && llm.hasKey())) toast('已从 Google 账号同步 API 设置、研究兴趣和文件夹。');
+      if (!quiet || (!hadKey && llm.hasKey())) toast(backend === 'folder' ? '已从同步文件夹取回 API 设置、研究兴趣和书架分类。' : '已从 Google 账号同步 API 设置、研究兴趣和文件夹。');
     }
     const current = state.paper;
     if (current && (current.trial || res.files.downloaded)) {
@@ -6471,15 +6619,16 @@ async function runSync({ quiet = false } = {}) {
       await refreshShelfCount();
       if (!state.paper) await renderHome();
     }
-    if (!quiet && !signal.aborted) toast('已同步到 Google Drive');
+    if (!quiet && !signal.aborted) toast(backend === 'folder' ? '已同步到文件夹' : '已同步到 Google Drive');
   } catch (e) {
     if (signal.aborted || rawStore.currentDatabase() !== db) return;
-    if (e.status === 401) {
+    if (e.status === 401 && backend === 'google') {
       await handleAuthExpired();
     } else {
-      acc.syncError = syncMessage(e);
+      acc.syncError = syncMessage(e, backend);
       if (!quiet) {
-        const next = e.status === 0 ? '恢复网络后点「立即同步」重试。'
+        const next = backend === 'folder' ? '请确认网盘客户端已启动、文件夹还在，然后点「立即同步」重试。'
+          : e.status === 0 ? '恢复网络后点「立即同步」重试。'
           : e.status === 403 || e.status === 429 || e.status === 507 ? '请检查 Drive 空间后重试。'
           : '请稍后点「立即同步」重试。';
         toast(`同步失败：${acc.syncError}。本地修改已保留，${next}`, { label: '立即同步', run: () => runSync() });

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL, URL, URLSearchParams } from 'node:url';
 import { createGoogleHandler } from './google.mjs';
+import { createFolderSyncHandler } from './folder-sync.mjs';
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const publicRoot = path.join(projectRoot, 'public');
@@ -271,6 +272,7 @@ const apiRoutes = new Map([
 
 export function createServer(options = {}) {
   const handleGoogle = createGoogleHandler(options);
+  const handleFolder = createFolderSyncHandler(options);
   let scholarHandler;
   // Let the application return the same 403 for missing and invalid Host headers.
   const server = http.createServer({ requireHostHeader: false });
@@ -288,6 +290,7 @@ export function createServer(options = {}) {
     if (pathname.startsWith('/api/google/') || pathname === '/oauth/callback') {
       return handleGoogle(request, response, pathname, port);
     }
+    if (pathname.startsWith('/api/folder/')) return handleFolder(request, response, pathname);
     if (pathname.startsWith('/api/scholar/')) {
       if (request.headers['x-marginalia'] !== '1') {
         return sendError(response, 403, '缺少 Marginalia 请求标记，请从应用内重试。');

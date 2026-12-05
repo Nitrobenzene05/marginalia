@@ -96,6 +96,15 @@ ipcMain.handle('open-external', (_e, url) => {
   if (typeof url === 'string' && isWeb(url)) return shell.openExternal(url);
 });
 ipcMain.handle('focus-window', focusWindow);
+ipcMain.handle('choose-folder', async (_e, defaultPath) => {
+  const result = await dialog.showOpenDialog(win, {
+    title: '选择同步文件夹（建议在网盘里新建一个 Marginalia 文件夹）',
+    defaultPath: typeof defaultPath === 'string' && defaultPath ? defaultPath : undefined,
+    properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
+    buttonLabel: '用这个文件夹同步',
+  });
+  return result.canceled ? null : result.filePaths[0] || null;
+});
 ipcMain.handle('open-web', () => shell.openExternal(ORIGIN + '/'));
 
 Menu.setApplicationMenu(Menu.buildFromTemplate([

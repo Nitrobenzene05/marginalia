@@ -57,6 +57,7 @@ before(async () => {
   await Promise.all([
     copyFile(new URL('../server.mjs', import.meta.url), path.join(fixture, 'server.mjs')),
     copyFile(new URL('../google.mjs', import.meta.url), path.join(fixture, 'google.mjs')),
+    copyFile(new URL('../folder-sync.mjs', import.meta.url), path.join(fixture, 'folder-sync.mjs')),
     writeFile(path.join(fixture, 'package.json'), secretFile),
     writeFile(path.join(vendorDir, '..', 'package.json'), secretFile),
     writeFile(path.join(vendorDir, 'pdf.mjs'), 'export const vendor = true;'),

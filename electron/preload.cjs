@@ -6,4 +6,5 @@ contextBridge.exposeInMainWorld('marginaliaApp', {
   openExternal: url => ipcRenderer.invoke('open-external', String(url)),
   focusWindow: () => ipcRenderer.invoke('focus-window'),
   openWebVersion: () => ipcRenderer.invoke('open-web'),
+  chooseFolder: defaultPath => ipcRenderer.invoke('choose-folder', defaultPath ? String(defaultPath) : ''),
 });
