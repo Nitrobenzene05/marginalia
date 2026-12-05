@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 const frontTypes = new Set(['title', 'authors', 'metadata', 'abstract', 'keywords']);
 const referencesTypes = new Set(['references', 'refs']);
 const controllers = new WeakMap();
@@ -189,12 +190,12 @@ function mountBook(flow, win, onPageChange) {
   const footer = create(doc, 'div', 'book-footer');
   const count = create(doc, 'span', 'book-count');
   const progress = create(doc, 'div', 'book-progress');
-  const hint = create(doc, 'span', 'book-hint', '点击页边或按 ← / → 翻页');
+  const hint = create(doc, 'span', 'book-hint', t('点击页边或按 ← / → 翻页'));
   count.setAttribute('role', 'status');
   progress.setAttribute('aria-hidden', 'true');
   footer.append(hint, count, progress);
-  const previous = pageButton('prev', '上一页', '‹');
-  const following = pageButton('next', '下一页', '›');
+  const previous = pageButton('prev', t('上一页'), '‹');
+  const following = pageButton('next', t('下一页'), '›');
   const reader = flow.closest('.reader') || flow.parentElement;
   const tools = reader?.querySelector('#reader-tools');
   const motion = win.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -286,9 +287,9 @@ function mountBook(flow, win, onPageChange) {
     title.title = fullTitle;
     const pad = value => String(value).padStart(2, '0');
     count.textContent = spread && end > page
-      ? '第 ' + pad(page) + '–' + pad(end) + ' 页 / 共 ' + pages + ' 页'
-      : '第 ' + page + ' / ' + pages + ' 页';
-    hint.textContent = pages <= 1 ? '这篇论文内容较短，单页即可读完。' : '点击页边或按 ← / → 翻页';
+      ? t('第 {0}–{1} 页 / 共 {2} 页', pad(page), pad(end), pages)
+      : t('第 {0} / {1} 页', page, pages);
+    hint.textContent = pages <= 1 ? t('这篇论文内容较短，单页即可读完。') : t('点击页边或按 ← / → 翻页');
     previous.disabled = page === 1;
     following.disabled = end === pages;
     book.toggleAttribute('data-empty-right', spread && page === pages);

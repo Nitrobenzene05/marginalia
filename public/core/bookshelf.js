@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { plainTex } from './texplain.js';
 import { DISCIPLINES } from './classify.js';
 
@@ -169,11 +170,11 @@ export function groupShelves(papers, { filter = 'all', folders = [], sort = 'rec
     const discipline = disciplineOf(paper);
     const authors = Array.isArray(paper.authors) ? paper.authors.map(author => author?.name || author).join(' ') : paper.authors;
     const year = publicationYear(paper);
-    const haystack = [paper.title, authors, year, discipline?.zh, discipline?.en, discipline?.id, ...(paper.folders || [])]
+    const haystack = [paper.title, authors, year, discipline?.zh, discipline?.ja, discipline?.en, discipline?.id, ...(paper.folders || [])]
       .filter(Boolean).join(' ').toLowerCase();
     return terms.every(term => haystack.includes(term));
   }).sort(Object.hasOwn(orders, sort) ? orders[sort] : orders.recent);
-  const label = key => key === 'all' ? '全部' : key === 'unfiled' ? '未归档' : key;
+  const label = key => key === 'all' ? t('全部') : key === 'unfiled' ? t('未归档') : key;
   if (filter !== 'all' || !folders.length) return [{ key: filter, label: label(filter), roman: 'I', papers: list }];
 
   const groups = new Map([...new Set(folders), 'unfiled'].map(name => [name, []]));

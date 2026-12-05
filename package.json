@@ -1,6 +1,6 @@
 {
   "name": "marginalia",
-  "version": "0.6.8",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "帮研究者读英文论文、学英文单词的桌面应用",

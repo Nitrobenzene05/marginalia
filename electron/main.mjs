@@ -11,6 +11,21 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 let win = null;
 let server = null;
 
+// Native menu and dialogs follow the page's interface language (the page sends it on load).
+let lang = /^ja/i.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'ja' : 'zh-CN';
+const JA = {
+  '文件': 'ファイル', '在浏览器中打开网页版': 'ブラウザでWeb版を開く', '退出': '終了',
+  '编辑': '編集', '撤销': '元に戻す', '重做': 'やり直し', '剪切': '切り取り', '复制': 'コピー', '粘贴': '貼り付け', '全选': 'すべて選択',
+  '视图': '表示', '重新加载': '再読み込み', '开发者工具': '開発者ツール', '实际大小': '実際のサイズ', '放大': '拡大', '缩小': '縮小', '全屏': '全画面表示',
+  'Marginalia · 页边': 'Marginalia · 余白',
+  '选择同步文件夹（建议在网盘里新建一个 Marginalia 文件夹）': '同期フォルダを選択（クラウドドライブ内に Marginalia フォルダを作成するのがおすすめです）',
+  '用这个文件夹同步': 'このフォルダで同期',
+  'Marginalia 无法启动': 'Marginalia を起動できません',
+  '端口 {0} 被其他程序占用。关掉占用它的程序后再打开 Marginalia。': 'ポート {0} が他のプログラムで使用されています。そのプログラムを終了してから Marginalia を開いてください。',
+  '本地服务启动失败：{0}。请重新打开 Marginalia，或重启电脑后再试。': 'ローカルサービスを起動できませんでした：{0}。Marginalia を開き直すか、PC を再起動してからお試しください。',
+};
+const L = (text, ...args) => (lang === 'ja' ? JA[text] ?? text : text).replace(/\{(\d+)\}/g, (m, i) => (i < args.length ? String(args[i]) : m));
+
 if (!app.requestSingleInstanceLock()) app.quit();
 function focusWindow() {
   if (!win) return;
@@ -63,7 +78,7 @@ function startServer() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 960, minHeight: 640,
-    title: 'Marginalia · 页边',
+    title: L('Marginalia · 页边'),
     backgroundColor: '#ECE3D0',
     icon: path.join(here, '..', 'build', 'icon.png'),
     autoHideMenuBar: true,
@@ -98,41 +113,48 @@ ipcMain.handle('open-external', (_e, url) => {
 ipcMain.handle('focus-window', focusWindow);
 ipcMain.handle('choose-folder', async (_e, defaultPath) => {
   const result = await dialog.showOpenDialog(win, {
-    title: '选择同步文件夹（建议在网盘里新建一个 Marginalia 文件夹）',
+    title: L('选择同步文件夹（建议在网盘里新建一个 Marginalia 文件夹）'),
     defaultPath: typeof defaultPath === 'string' && defaultPath ? defaultPath : undefined,
     properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
-    buttonLabel: '用这个文件夹同步',
+    buttonLabel: L('用这个文件夹同步'),
   });
   return result.canceled ? null : result.filePaths[0] || null;
 });
 ipcMain.handle('open-web', () => shell.openExternal(ORIGIN + '/'));
 
-Menu.setApplicationMenu(Menu.buildFromTemplate([
-  { label: '文件', submenu: [
-    { label: '在浏览器中打开网页版', click: () => shell.openExternal(ORIGIN + '/') },
-    { type: 'separator' },
-    { role: 'quit', label: '退出' },
-  ] },
-  { label: '编辑', submenu: [
-    { role: 'undo', label: '撤销' }, { role: 'redo', label: '重做' }, { type: 'separator' },
-    { role: 'cut', label: '剪切' }, { role: 'copy', label: '复制' }, { role: 'paste', label: '粘贴' },
-    { role: 'selectAll', label: '全选' },
-  ] },
-  { label: '视图', submenu: [
-    { role: 'reload', label: '重新加载' }, { role: 'toggleDevTools', label: '开发者工具' }, { type: 'separator' },
-    { role: 'resetZoom', label: '实际大小' }, { role: 'zoomIn', label: '放大' }, { role: 'zoomOut', label: '缩小' },
-    { type: 'separator' }, { role: 'togglefullscreen', label: '全屏' },
-  ] },
-]));
+function buildMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: L('文件'), submenu: [
+      { label: L('在浏览器中打开网页版'), click: () => shell.openExternal(ORIGIN + '/') },
+      { type: 'separator' },
+      { role: 'quit', label: L('退出') },
+    ] },
+    { label: L('编辑'), submenu: [
+      { role: 'undo', label: L('撤销') }, { role: 'redo', label: L('重做') }, { type: 'separator' },
+      { role: 'cut', label: L('剪切') }, { role: 'copy', label: L('复制') }, { role: 'paste', label: L('粘贴') },
+      { role: 'selectAll', label: L('全选') },
+    ] },
+    { label: L('视图'), submenu: [
+      { role: 'reload', label: L('重新加载') }, { role: 'toggleDevTools', label: L('开发者工具') }, { type: 'separator' },
+      { role: 'resetZoom', label: L('实际大小') }, { role: 'zoomIn', label: L('放大') }, { role: 'zoomOut', label: L('缩小') },
+      { type: 'separator' }, { role: 'togglefullscreen', label: L('全屏') },
+    ] },
+  ]));
+}
+buildMenu();
+// The page tells us its interface language; the native menu and dialogs follow it.
+ipcMain.on('set-lang', (_e, code) => {
+  if ((code === 'ja' || code === 'zh-CN') && code !== lang) { lang = code; buildMenu(); }
+});
 
 app.whenReady().then(async () => {
   try {
     await startServer();
   } catch (error) {
-    dialog.showErrorBox('Marginalia 无法启动',
+    dialog.showErrorBox(L('Marginalia 无法启动'),
       error.code === 'EADDRINUSE'
-        ? `端口 ${PORT} 被其他程序占用。关掉占用它的程序后再打开 Marginalia。`
-        : `本地服务启动失败：${error.message}。请重新打开 Marginalia，或重启电脑后再试。`);
+        ? L('端口 {0} 被其他程序占用。关掉占用它的程序后再打开 Marginalia。', PORT)
+        : L('本地服务启动失败：{0}。请重新打开 Marginalia，或重启电脑后再试。', error.message));
     app.quit();
     return;
   }

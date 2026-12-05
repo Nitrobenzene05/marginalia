@@ -1,8 +1,9 @@
+import { t } from './i18n.js';
 export const THEMES = Object.freeze([
-  { id: 'lumen', name: '晨光', description: '浅白纸面' },
-  { id: 'obsidian', name: '墨夜', description: '黑底白字' },
-  { id: 'pine', name: '松烟', description: '墨绿纸面、黄白字' },
-  { id: 'walnut', name: '褐卷', description: '棕色纸面、白字' },
+  { id: 'lumen', name: t('晨光'), description: t('浅白纸面') },
+  { id: 'obsidian', name: t('墨夜'), description: t('黑底白字') },
+  { id: 'pine', name: t('松烟'), description: t('墨绿纸面、黄白字') },
+  { id: 'walnut', name: t('褐卷'), description: t('棕色纸面、白字') },
 ].map(Object.freeze));
 
 const storageKey = 'marginalia.theme';

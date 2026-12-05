@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // Client for the local /api/scholar/* routes (OpenAlex + arXiv, open-access papers only).
 export class ScholarError extends Error {
   constructor(message, status) { super(message); this.status = status; }
@@ -13,11 +14,11 @@ async function call(path, { method = 'GET', body, signal } = {}) {
     });
   } catch (e) {
     if (signal?.aborted) throw e;
-    throw new ScholarError('无法连接到论文检索服务。请检查网络连接，或确认代理设置后重试。', 0);
+    throw new ScholarError(t('无法连接到论文检索服务。请检查网络连接，或确认代理设置后重试。'), 0);
   }
   let data = null;
   try { data = await res.json(); } catch {}
-  if (!res.ok) throw new ScholarError(data?.error || `论文检索服务暂时不可用（HTTP ${res.status}）。请稍后重试。`, res.status);
+  if (!res.ok) throw new ScholarError(data?.error ? t(data.error) : t('论文检索服务暂时不可用（HTTP {0}）。请稍后重试。', res.status), res.status);
   return data;
 }
 

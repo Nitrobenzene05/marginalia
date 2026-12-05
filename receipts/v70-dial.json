@@ -1,0 +1,15 @@
+{
+  "task": "tasks/v70-dial.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/lang-dial.js",
+    "public/styles/lang-dial.css",
+    "tests/lang-dial.test.mjs"
+  ],
+  "tests": {
+    "command": "NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/lang-dial.test.mjs && node --check public/core/lang-dial.js",
+    "passed": true,
+    "summary": "9 项 node:test 通过，node --check 通过。覆盖槽位和吸附阈值、拖动确认与取消、邻面点击、键盘与滚轮、焦点归还和启动遮罩。"
+  },
+  "notes": "四槽在正中时邻面正好侧立，因此在左右保留相邻语言的可点击字标。滚轮按 280ms 静默间隔分组，每次步进预览一次。确认按主控规范保留不透明暗幕，由调用方刷新。入场沿用 G 的 6px 标题浮焦，减弱动效时移除 3D、离焦、色差和闪光。拖动由同一个 rAF 合并输入。普通模式每帧写转盘 --dial-angle、各槽 --focus、刻度 --tick-shift，减弱动效每帧只写各选项的 --focus。只有跨过半格、显示语言改变时才更新序号与提示，每次拖动最多触发一次 120ms 准星高光。拖动帧没有布局读取。真实浏览器视觉与原生触控未核验。无头 Chrome 和 Edge 在 GPU 进程启动时退出，Computer Use 未获准访问 Edge。"
+}

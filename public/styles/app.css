@@ -937,3 +937,20 @@ body.reading .topbar { background: var(--topbar-glass); backdrop-filter: blur(14
 .google-alt > summary { cursor: pointer; color: var(--muted); font-size: var(--text-body); list-style-position: inside; }
 .google-alt[open] > summary { margin-bottom: var(--space-2); }
 .google-alt > :not(summary) + :not(summary) { margin-top: var(--space-2); }
+
+/* 0.7.0 · language button: one glyph of the current language, a round control like the theme button. */
+#btn-lang {
+  display: grid; place-items: center;
+  width: var(--control-h); height: var(--control-h); padding: 0; border-radius: 50%;
+  font: var(--fw-regular) 15px/1 var(--font-title); color: var(--title);
+}
+.lang-badge { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.lang-badge .chip { font-size: var(--text-xs); color: var(--muted); }
+.topbar > :is(.brand, #btn-lang, .theme-entry, #btn-import) { flex-shrink: 0; }
+.brand-mark { white-space: nowrap; }
+/* Near the minimum window width the wordmark gives way; the brand keeps its two-character name. */
+@media (max-width: 1180px) {
+  .brand-mark { display: none; }
+  .brand { margin-right: var(--space-2); }
+  .top-nav .nav-btn { padding-inline: var(--space-2); }
+}

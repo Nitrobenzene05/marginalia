@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // Client for the local server's Google routes. Tokens never reach the page; the server holds them.
 
 export class GoogleError extends Error {
@@ -12,12 +13,12 @@ async function call(path, { method = 'GET', body, signal } = {}) {
     res = await fetch(path, { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch (e) {
     if (signal?.aborted) throw e;
-    throw new GoogleError('连不上本地服务。请确认 Marginalia 还开着，再重试。', 0);
+    throw new GoogleError(t('连不上本地服务。请确认 Marginalia 还开着，再重试。'), 0);
   }
   if (!res.ok) {
     let msg = '';
-    try { msg = (await res.json()).error || ''; } catch {}
-    throw new GoogleError(msg || `请求失败（HTTP ${res.status}）`, res.status);
+    try { msg = t((await res.json()).error || ''); } catch {}
+    throw new GoogleError(msg || t('请求失败（HTTP {0}）', res.status), res.status);
   }
   return res;
 }

@@ -7,4 +7,5 @@ contextBridge.exposeInMainWorld('marginaliaApp', {
   focusWindow: () => ipcRenderer.invoke('focus-window'),
   openWebVersion: () => ipcRenderer.invoke('open-web'),
   chooseFolder: defaultPath => ipcRenderer.invoke('choose-folder', defaultPath ? String(defaultPath) : ''),
+  setLang: code => ipcRenderer.send('set-lang', String(code)),
 });

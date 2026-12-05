@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // Folder sync client. The local server reads and writes the folder; sync.js merges exactly as it does for Drive.
 
 export class FolderError extends Error {
@@ -13,11 +14,11 @@ async function call(url, { method = 'GET', body, bytes, signal } = {}) {
   try { res = await fetch(url, { method, headers, body: payload, signal }); }
   catch (error) {
     if (signal?.aborted) throw error;
-    throw new FolderError('无法连接本地服务', 0);
+    throw new FolderError(t('无法连接本地服务'), 0);
   }
   if (!res.ok) {
-    let message = '同步文件夹出错';
-    try { message = (await res.json()).error || message; } catch { /* not JSON */ }
+    let message = t('同步文件夹出错');
+    try { const error = (await res.json()).error; if (error) message = t(error); } catch { /* not JSON */ }
     throw new FolderError(message, res.status);
   }
   return res;

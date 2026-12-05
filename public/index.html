@@ -7,6 +7,14 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='2' fill='%23FFFEFB' stroke='%23A63429' stroke-width='2'/%3E%3Ctext x='16' y='22' font-family='Times New Roman' font-size='17' text-anchor='middle' fill='%232E654B' font-style='italic'%3EM%3C/text%3E%3C/svg%3E">
   <script>
     try { document.documentElement.toggleAttribute('data-reduce-motion', localStorage.getItem('marginalia.reduceMotion') === '1'); } catch {}
+    (() => {
+      let lang;
+      try { lang = localStorage.getItem('marginalia.lang'); } catch {}
+      if (lang !== 'zh-CN' && lang !== 'ja') lang = String(navigator.language || '').toLowerCase().startsWith('ja') ? 'ja' : 'zh-CN';
+      document.documentElement.lang = lang;
+      // Right after a language switch the page reloads behind the dark veil; keep it dark until the app takes over.
+      try { if (sessionStorage.getItem('marginalia.langSwitch')) document.documentElement.dataset.langSwitch = '1'; } catch {}
+    })();
   </script>
   <link rel="preload" href="/fonts/exo2-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/kazesawa-regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -28,6 +36,7 @@
   <link rel="stylesheet" href="/vendor/katex/katex.min.css">
   <link rel="stylesheet" href="/styles/cosmos.css">
   <link rel="stylesheet" href="/styles/flowmodes.css">
+  <link rel="stylesheet" href="/styles/lang-dial.css">
 </head>
 <body class="at-home">
   <div id="scene" aria-hidden="true">
@@ -73,6 +82,7 @@
       </section>
     </div>
     <button class="btn ghost sync-badge" id="btn-sync" data-state="off"><span class="ico" aria-hidden="true">○</span><span class="lbl">未同步</span></button>
+    <button type="button" class="btn ghost lang-btn" id="btn-lang" aria-label="切换语言" title="切换语言（简体中文 / 日本語）" aria-haspopup="dialog"><span aria-hidden="true">中</span></button>
     <div class="theme-entry">
       <button type="button" class="btn ghost" id="btn-theme" aria-label="切换主题" title="切换主题" aria-expanded="false" aria-controls="theme-pop"><span aria-hidden="true"></span></button>
       <section id="theme-pop" aria-labelledby="theme-pop-title" hidden>

@@ -1,4 +1,5 @@
 // Marginalia · app shell: import, reader, selection lookup, margin notes, vocabulary, review.
+import { t, getLang, langMeta, LANGS, saveLang, discLabel, translateDom } from './core/i18n.js';
 import { openPdf, extractPages, renderPage, pdfTitle } from './core/pdf.js';
 import { startLetterFlight, flushTrails, clearStage } from './core/letterflight.js';
 import { skeleton, buildPrompt, parseOps, assistKey, assistedReflow, paperFront, rawReflow, trustedFront, withReflowAssist, parseWithReflowGeometry, reflowRecords, ASSIST_MAX_TOKENS } from './core/reflow-assist.js';
@@ -21,6 +22,7 @@ import { plainTex } from './core/texplain.js';
 import { ANALYSIS_VERSION, blockIndex, locateQuote } from './core/analysis.js';
 import { applyTheme, currentTheme } from './core/theme.js';
 import { setFlowMode } from './core/flow-modes.js';
+import { openLangDial, showLangVeil } from './core/lang-dial.js';
 import { mountCosmos } from './core/cosmos.js';
 
 // Every write through `store` schedules a cloud sync; sync itself uses rawStore so it does not re-trigger.
@@ -46,7 +48,7 @@ function h(tag, attrs = {}, ...kids) {
 }
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const shortTitle = title => {
-  const text = plainTex(title) || '未命名论文';
+  const text = plainTex(title) || t('未命名论文');
   return text.length > 42 ? text.slice(0, 40) + '…' : text;
 };
 
@@ -163,8 +165,8 @@ function startIntro() {
 function homeStats() {
   const due = [...state.vocab.values()].filter(w => srs.isDue(w.srs || srs.newCard(0))).length;
   $('#btn-home-import').hidden = state.shelf.length === 0;
-  $('#home-stats').replaceChildren(number(`[${state.shelf.length}]`), ' 册 · ',
-    number(`[${state.vocab.size}]`), ' 词收藏 · ', number(`[${due}]`), ' 词待复习');
+  $('#home-stats').replaceChildren(number(`[${state.shelf.length}]`), t(' 册 · '),
+    number(`[${state.vocab.size}]`), t(' 词收藏 · '), number(`[${due}]`), t(' 词待复习'));
 }
 
 function updateNav() {
@@ -295,7 +297,51 @@ function llmCacheStore() {
   };
 }
 
+// ── Interface language ──
+// Switching saves the choice and reloads behind the dial's dark veil; the new page shows the same veil,
+// reopens the paper that was open, then lets the veil go.
+const LANG_SWITCH_KEY = 'marginalia.langSwitch';
+let langVeil = null;
+
+function initLanguage() {
+  translateDom(document.body);
+  document.title = t('Marginalia · 页边');
+  window.marginaliaApp?.setLang?.(getLang());
+  // The top bar is tight at the minimum window width; longer languages get the short import label.
+  if (getLang() !== 'zh-CN') $('#btn-import').textContent = t('导入');
+  const meta = langMeta(), button = $('#btn-lang');
+  button.firstElementChild.textContent = meta.short;
+  button.title = LANGS.map(l => l.label).join(' / ');
+  button.setAttribute('aria-label', `${meta.name}（${LANGS.map(l => l.label).join(' / ')}）`);
+  button.addEventListener('click', chooseLanguage);
+  let pending = null;
+  try { pending = JSON.parse(sessionStorage.getItem(LANG_SWITCH_KEY) || 'null'); } catch { /* ignore */ }
+  if (pending) langVeil = showLangVeil({ langs: LANGS, code: getLang(), reduceMotion: reduced() });
+  delete document.documentElement.dataset.langSwitch;
+  return pending;
+}
+
+async function chooseLanguage() {
+  const button = $('#btn-lang');
+  const code = await openLangDial({ langs: LANGS, current: getLang(), trigger: button, reduceMotion: reduced() });
+  if (!code || code === getLang()) return;
+  saveLang(code);
+  try { sessionStorage.setItem(LANG_SWITCH_KEY, JSON.stringify({ code, paperId: state.paper?.id || null })); } catch { /* ignore */ }
+  location.reload();
+}
+
+async function finishLanguageSwitch(pending) {
+  try { sessionStorage.removeItem(LANG_SWITCH_KEY); } catch { /* ignore */ }
+  try {
+    const paper = pending.paperId && await store.getPaper(pending.paperId);
+    if (paper) await openPaper(paper, { animated: false });
+  } catch { /* stay on the shelf */ }
+  await langVeil?.dismiss();
+  langVeil = null;
+}
+
 async function boot() {
+  const pendingLang = initLanguage();
   llm.setCacheStore(llmCacheStore());
   applyMotionSetting();
   syncSceneVisibility();
@@ -318,6 +364,7 @@ async function boot() {
     await reloadLibrary();
     runSync({ quiet: true });
   } else if (state.folder.folder) runSync({ quiet: true });
+  if (pendingLang) await finishLanguageSwitch(pendingLang);
   setInterval(() => { if (!document.hidden) runSync({ quiet: true }); }, 5 * 60 * 1000);
   // Another computer may have written to the shared folder while this window was in the background.
   document.addEventListener('visibilitychange', () => {
@@ -406,11 +453,11 @@ function bindChrome() {
   $('#btn-reveal-oa').onclick = () => {
     const f = $('#form-settings'), show = f.oaKey.type === 'password';
     f.oaKey.type = show ? 'text' : 'password';
-    $('#btn-reveal-oa').textContent = show ? '隐藏' : '显示';
+    $('#btn-reveal-oa').textContent = show ? t('隐藏') : t('显示');
   };
   $('#btn-clear-oa').onclick = async () => {
-    try { await scholar.saveKey(''); $('#btn-clear-oa').hidden = true; $('#form-settings').oaKey.placeholder = '选填，免费额度用完时用于恢复完整检索'; toast('已清除 OpenAlex API Key，改用每日免费额度。'); }
-    catch { toast('清除失败，请重试。'); }
+    try { await scholar.saveKey(''); $('#btn-clear-oa').hidden = true; $('#form-settings').oaKey.placeholder = t('选填，免费额度用完时用于恢复完整检索'); toast(t('已清除 OpenAlex API Key，改用每日免费额度。')); }
+    catch { toast(t('清除失败，请重试。')); }
   };
   if (window.marginaliaApp?.isApp) {
     $('#web-entry').hidden = false;
@@ -451,7 +498,7 @@ function bindChrome() {
     e.preventDefault();
     if (e.submitter?.value !== 'default') return;
     const url = $('#url-input').value.trim();
-    if (!url) { $('#import-msg').textContent = '先输入 arXiv 编号或 PDF 链接。'; $('#import-msg').className = 'form-msg bad'; return; }
+    if (!url) { $('#import-msg').textContent = t('先输入 arXiv 编号或 PDF 链接。'); $('#import-msg').className = 'form-msg bad'; return; }
     const folders = takeImportFolders();
     closeDialog($('#dlg-import'));
     importRemote(url, folders);
@@ -498,7 +545,7 @@ function bindChrome() {
     if (!state.importCtl || state.importCtl.signal.aborted) return;
     state.importCtl.abort();
     clearInterval(state.importTimer);
-    $('#progress-step').textContent = '正在取消导入…';
+    $('#progress-step').textContent = t('正在取消导入…');
   };
   $('#btn-cancel-import').onclick = cancelImport;
   $('#dlg-progress').addEventListener('cancel', e => {
@@ -510,14 +557,14 @@ function bindChrome() {
   $('#btn-reveal').onclick = () => {
     const i = $('#form-settings [name=key]');
     i.type = i.type === 'password' ? 'text' : 'password';
-    $('#btn-reveal').textContent = i.type === 'password' ? '显示' : '隐藏';
+    $('#btn-reveal').textContent = i.type === 'password' ? t('显示') : t('隐藏');
   };
   $('#btn-test').onclick = testSettings;
   $('#btn-clear-google').onclick = clearGoogleConfig;
   $('#btn-reveal-g').onclick = () => {
     const i = $('#form-settings [name=gClientSecret]');
     i.type = i.type === 'password' ? 'text' : 'password';
-    $('#btn-reveal-g').textContent = i.type === 'password' ? '显示' : '隐藏';
+    $('#btn-reveal-g').textContent = i.type === 'password' ? t('显示') : t('隐藏');
   };
   $('#form-settings').addEventListener('submit', e => {
     e.preventDefault();
@@ -632,7 +679,7 @@ function progress(step, frac) {
     clearInterval(state.importTimer);
     state.importTimer = setInterval(() => {
       const s = Math.round((Date.now() - state.importStart) / 1000);
-      $('#progress-time').textContent = s >= 10 ? `已用时 ${s}s` : '';
+      $('#progress-time').textContent = s >= 10 ? t('已用时 {0}s', s) : '';
     }, 500);
   }
   if (step) $('#progress-step').textContent = step;
@@ -647,20 +694,20 @@ function progressDone() {
 const takeImportFolders = () => $('#dlg-import').open ? [...(state.importFolders || [])] : [];
 async function importFile(file, folders = []) {
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
-    toast('无法读取这个文件：目前只支持 .pdf 格式。请选择 PDF 文件，或改用 arXiv 链接导入。');
+    toast(t('无法读取这个文件：目前只支持 .pdf 格式。请选择 PDF 文件，或改用 arXiv 链接导入。'));
     return;
   }
   if (state.importCtl) return;
   const ctl = state.importCtl = new AbortController();
-  progress('正在读取 PDF 文件…', 0.1);
+  progress(t('正在读取 PDF 文件…'), 0.1);
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     ctl.signal.throwIfAborted();
     await ingest(bytes, { fileName: file.name, source: { type: 'local', name: file.name }, ctl, folders });
   } catch (e) {
     progressDone();
-    if (ctl.signal.aborted) toast('已取消导入。');
-    else toast('无法读取本地 PDF 文件。请重新选择文件。', { label: '导入论文', run: openImport });
+    if (ctl.signal.aborted) toast(t('已取消导入。'));
+    else toast(t('无法读取本地 PDF 文件。请重新选择文件。'), { label: t('导入论文'), run: openImport });
   } finally {
     progressDone();
     state.importCtl = null;
@@ -675,14 +722,14 @@ function parseArxivId(s) {
 async function importRemote(input, folders = []) {
   if (state.importCtl) return;
   const ctl = state.importCtl = new AbortController();
-  const invalidLink = '无法识别这个 arXiv 编号或链接。请检查格式（例如 2307.09288），或下载 PDF 后本地拖入。';
+  const invalidLink = t('无法识别这个 arXiv 编号或链接。请检查格式（例如 2307.09288），或下载 PDF 后本地拖入。');
   let failure = invalidLink;
   try {
     const id = parseArxivId(input);
     let meta = null, url = input;
     if (id) {
-      progress('正在查询 arXiv 信息…', 0.05);
-      failure = '无法查询 arXiv。请检查网络和论文编号，或下载 PDF 后本地拖入。';
+      progress(t('正在查询 arXiv 信息…'), 0.05);
+      failure = t('无法查询 arXiv。请检查网络和论文编号，或下载 PDF 后本地拖入。');
       const r = await fetch(`/api/arxiv?id=${encodeURIComponent(id)}`, { signal: ctl.signal });
       if (r.status === 400 || r.status === 404) failure = invalidLink;
       if (!r.ok) throw new Error(failure);
@@ -691,11 +738,11 @@ async function importRemote(input, folders = []) {
     } else if (!/^https:\/\//i.test(input)) {
       throw new Error(failure);
     }
-    progress('正在下载远程 PDF…', 0.12);
-    failure = '下载远程 PDF 失败。可能是网络受限或站点禁止直接抓取，请在浏览器下载 PDF 后本地拖入。';
+    progress(t('正在下载远程 PDF…'), 0.12);
+    failure = t('下载远程 PDF 失败。可能是网络受限或站点禁止直接抓取，请在浏览器下载 PDF 后本地拖入。');
     const r = await fetch(`/api/fetch?url=${encodeURIComponent(url)}`, { signal: ctl.signal });
     if (!r.ok) {
-      failure = `下载远程 PDF 失败（HTTP ${r.status}）。请检查链接，或在浏览器下载 PDF 后本地拖入。`;
+      failure = t('下载远程 PDF 失败（HTTP {0}）。请检查链接，或在浏览器下载 PDF 后本地拖入。', r.status);
       throw new Error(failure);
     }
     const bytes = new Uint8Array(await r.arrayBuffer());
@@ -704,8 +751,8 @@ async function importRemote(input, folders = []) {
     await ingest(bytes, { arxiv: meta, sourceUrl: url, source, ctl, folders });
   } catch (e) {
     progressDone();
-    if (ctl.signal.aborted) toast('已取消导入。');
-    else toast(failure, { label: '导入论文', run: openImport });
+    if (ctl.signal.aborted) toast(t('已取消导入。'));
+    else toast(failure, { label: t('导入论文'), run: openImport });
   } finally {
     progressDone();
     state.importCtl = null;
@@ -723,7 +770,7 @@ async function ingest(bytes, { fileName = '', arxiv = null, sourceUrl = '', sour
   folders = folders || [];
   let doc;
   try {
-    report('正在读取 PDF 文字层…', 0.2);
+    report(t('正在读取 PDF 文字层…'), 0.2);
     const id = await sha(bytes);
     let existing = await store.getPaper(id);
     ctl.signal.throwIfAborted();
@@ -745,8 +792,8 @@ async function ingest(bytes, { fileName = '', arxiv = null, sourceUrl = '', sour
       }
       if (stay) return existing;
       await openPaper(existing);
-      toast(wasTrial ? `已将《${shortTitle(existing.title)}》加入书架并打开。`
-        : `《${shortTitle(existing.title)}》在书架上，已打开。`);
+      toast(wasTrial ? t('已将《{0}》加入书架并打开。', shortTitle(existing.title))
+        : t('《{0}》在书架上，已打开。', shortTitle(existing.title)));
       return existing;
     }
 
@@ -754,18 +801,18 @@ async function ingest(bytes, { fileName = '', arxiv = null, sourceUrl = '', sour
     ctl.signal.throwIfAborted();
     const pages = await extractPages(doc, (n, total) => {
       ctl.signal.throwIfAborted();
-      report(`正在读取 PDF 文字层…（${n}/${total} 页）`, 0.2 + 0.5 * n / total);
+      report(t('正在读取 PDF 文字层…（{0}/{1} 页）', n, total), 0.2 + 0.5 * n / total);
     });
-    report('正在分离目录与正文…', 0.75);
+    report(t('正在分离目录与正文…'), 0.75);
     await new Promise(r => setTimeout(r, 0));
     ctl.signal.throwIfAborted();
     const parsed = parseWithReflowGeometry(pages);
     const metaTitle = await pdfTitle(doc);
     ctl.signal.throwIfAborted();
-    report('正在判断学科分类…', 0.9);
+    report(t('正在判断学科分类…'), 0.9);
     const bodyText = parsed.sections.map(s => s.blocks.map(b => b.text).join(' ')).join(' ');
     let disciplines = classify({ title: parsed.title, abstract: parsed.abstract, keywords: parsed.keywords, text: bodyText });
-    let discSource = '离线初判';
+    let discSource = '离线初判'; // stored as the Chinese source text; shown through t()
     if (arxiv?.categories?.length) {
       const ax = fromArxiv(arxiv.categories);
       if (ax.length) { disciplines = ax; discSource = 'arXiv 分类'; }
@@ -775,7 +822,7 @@ async function ingest(bytes, { fileName = '', arxiv = null, sourceUrl = '', sour
       authors: arxiv?.authors?.join(', ').trim() || sm?.authors?.trim(),
       abstract: arxiv?.summary?.trim() || sm?.abstract?.trim(),
     };
-    const title = external.title || parsed.title || metaTitle || fileName.replace(/\.pdf$/i, '') || '未命名论文';
+    const title = external.title || parsed.title || metaTitle || fileName.replace(/\.pdf$/i, '') || t('未命名论文');
     let paper = {
       id, title: title.replace(/\s+/g, ' ').trim(),
       authors: external.authors || parsed.authors,
@@ -801,11 +848,11 @@ async function ingest(bytes, { fileName = '', arxiv = null, sourceUrl = '', sour
     await refreshShelfCount();
     const scanned = (parsed.stats?.words || 0) < 40;
     if (scanned) {
-      toast('这篇 PDF 看起来是扫描图片，没有可提取的文字层，已切换到「原版 PDF」浏览。', null, 6000);
+      toast(t('这篇 PDF 看起来是扫描图片，没有可提取的文字层，已切换到「原版 PDF」浏览。'), null, 6000);
       setView('pdf');
     } else {
-      const classification = disciplines[0]?.zh ? `归类为「${disciplines[0].zh}」` : '学科未分类';
-      toast(`已导入《${shortTitle(paper.title)}》· ${classification}`);
+      const classification = disciplines[0] && discLabel(disciplines[0]) ? t('归类为「{0}」', discLabel(disciplines[0])) : t('学科未分类');
+      toast(t('已导入《{0}》· {1}', shortTitle(paper.title), classification));
       const s = llm.loadSettings();
       if (s.autoAnalyze && s.key) runAnalysis();
     }
@@ -813,11 +860,11 @@ async function ingest(bytes, { fileName = '', arxiv = null, sourceUrl = '', sour
   } catch (e) {
     done();
     if (stay) throw e;
-    if (ctl.signal.aborted) { toast('已取消导入。'); return; }
+    if (ctl.signal.aborted) { toast(t('已取消导入。')); return; }
     console.error(e);
-    const message = /password/i.test(e.message) ? '这篇 PDF 有密码保护，请先解除保护再导入。'
-      : '无法读取这篇 PDF。请检查文件能否在浏览器中打开，再重新导入。';
-    toast(message, { label: '导入论文', run: openImport });
+    const message = /password/i.test(e.message) ? t('这篇 PDF 有密码保护，请先解除保护再导入。')
+      : t('无法读取这篇 PDF。请检查文件能否在浏览器中打开，再重新导入。');
+    toast(message, { label: t('导入论文'), run: openImport });
   } finally {
     if (doc && state.doc !== doc) doc.destroy().catch(console.error);
   }
@@ -858,10 +905,10 @@ async function readPaperRecord(paper, intent) {
 
 function showPaperSyncNotice() {
   if (!state.account.status?.signedIn || state.account.expired) {
-    toast('这篇论文的正文还没同步到这台电脑。重新登录 Google 后会自动下载。',
-      { label: '重新登录', run: startLogin });
+    toast(t('这篇论文的正文还没同步到这台电脑。重新登录 Google 后会自动下载。'),
+      { label: t('重新登录'), run: startLogin });
   } else {
-    toast('这篇论文的正文还在从 Google Drive 同步，稍等片刻再打开。');
+    toast(t('这篇论文的正文还在从 Google Drive 同步，稍等片刻再打开。'));
     runSync({ quiet: true });
   }
 }
@@ -1000,14 +1047,14 @@ function createBookScene(paper, trigger, mode, canCancel) {
   const rect = source?.getBoundingClientRect();
   const from = rect?.width && rect.height ? rect : fallback;
   const isReduced = reduced();
-  const title = texElement('strong', { class: 'book-face-title' }, paper.title || '未命名论文');
+  const title = texElement('strong', { class: 'book-face-title' }, paper.title || t('未命名论文'));
   const waiting = h('div', { class: 'book-opening-status', role: 'status', hidden: true },
-    h('span', {}, '正在翻开…'), h('span', { class: 'book-opening-line', 'aria-hidden': 'true' }, h('i')),
-    canCancel ? h('button', { class: 'btn ghost sm', type: 'button' }, '取消') : null);
+    h('span', {}, t('正在翻开…')), h('span', { class: 'book-opening-line', 'aria-hidden': 'true' }, h('i')),
+    canCancel ? h('button', { class: 'btn ghost sm', type: 'button' }, t('取消')) : null);
   const leaf = h('div', { class: 'book-leaf' }, title, waiting);
   const endpaper = h('div', { class: 'book-endpaper', 'aria-hidden': 'true' });
   const front = h('div', { class: 'book-cover-face' },
-    texElement('strong', {}, paper.title || '未命名论文'), h('span', {}, authorLine(paper)?.split(/[,;；、，]/u, 1)[0]));
+    texElement('strong', {}, paper.title || t('未命名论文')), h('span', {}, authorLine(paper)?.split(/[,;；、，]/u, 1)[0]));
   const cover = h('div', { class: 'book-cover-hinge', 'aria-hidden': 'true' }, front,
     h('div', { class: 'book-cover-back' }));
   const spine = h('div', { class: 'book-side', 'aria-hidden': 'true' }, spineTitle(plainTex(paper.title)));
@@ -1017,7 +1064,7 @@ function createBookScene(paper, trigger, mode, canCancel) {
   Object.assign(proxy.style, { left: `${destination.left}px`, top: `${destination.top}px`,
     width: `${width}px`, height: `${height}px` });
   proxy.style.setProperty('--spine-cloth', spineMetrics(paper).color);
-  const element = h('div', { class: `book-scene book-scene-${isReduced ? 'reduced' : mode}`, tabindex: '-1', 'aria-label': '打开论文' }, proxy);
+  const element = h('div', { class: `book-scene book-scene-${isReduced ? 'reduced' : mode}`, tabindex: '-1', 'aria-label': t('打开论文') }, proxy);
   const scene = { element, origin, background: $('#scene'), source, from, destination, turn, flight, leaf, title, endpaper, cover, waiting,
     clock: new AbortController(), life: new AbortController(), targets: new Set(), start: performance.now(), skipped: false };
   const skip = e => {
@@ -1191,7 +1238,7 @@ async function openBook(paper, bookEl, { mode = 'spine', load = null, ...options
     }
     return null;
   })().catch(error => {
-    if (!scene.life.signal.aborted) { console.error(error); toast('打开论文失败，请重试。'); }
+    if (!scene.life.signal.aborted) { console.error(error); toast(t('打开论文失败，请重试。')); }
     return null;
   });
   preparation.then(result => {
@@ -1218,7 +1265,7 @@ async function pruneTrials(db) {
   }
 }
 
-const shelfAddedMessage = folders => folders.length ? `已加入书架 · 放进「${folders.join('、')}」` : '已加入书架';
+const shelfAddedMessage = folders => folders.length ? t('已加入书架 · 放进「{0}」', folders.join(t('、'))) : t('已加入书架');
 function renderTrialBanner(paper, returnToSearch = null) {
   const banner = $('#trial-banner');
   banner.hidden = !paper?.trial;
@@ -1229,7 +1276,7 @@ function renderTrialBanner(paper, returnToSearch = null) {
     add.disabled = choose.disabled = true;
     try {
       const saved = await store.promoteTrialPaper(paper.id, folders);
-      if (!saved) { toast('这篇试读已清理，请重新打开。'); return; }
+      if (!saved) { toast(t('这篇试读已清理，请重新打开。')); return; }
       paper.trial = false;
       paper.folders = saved.folders;
       if (state.paper === paper) {
@@ -1240,17 +1287,17 @@ function renderTrialBanner(paper, returnToSearch = null) {
       await refreshShelfCount();
     } catch (error) {
       console.error(error);
-      toast('加入书架失败，请重试。');
+      toast(t('加入书架失败，请重试。'));
     } finally {
       add.disabled = choose.disabled = false;
     }
   };
-  const add = h('button', { type: 'button', class: 'btn primary sm', onclick: () => promote([]) }, '加入书架');
-  const choose = h('button', { type: 'button', class: 'btn primary sm split', 'aria-label': '选择放入的文件夹', 'aria-haspopup': 'dialog',
-    onclick: () => folderPopover(choose, [], { confirmLabel: '加入书架', onConfirm: promote }) }, '▾');
+  const add = h('button', { type: 'button', class: 'btn primary sm', onclick: () => promote([]) }, t('加入书架'));
+  const choose = h('button', { type: 'button', class: 'btn primary sm split', 'aria-label': t('选择放入的文件夹'), 'aria-haspopup': 'dialog',
+    onclick: () => folderPopover(choose, [], { confirmLabel: t('加入书架'), onConfirm: promote }) }, '▾');
   const back = h('button', { type: 'button', class: 'btn link',
-    onclick: () => returnToSearch ? openSearch(returnToSearch) : openShelf() }, returnToSearch ? '返回检索结果' : '回到书库');
-  banner.append(h('span', {}, '试读中 · 尚未加入书架'),
+    onclick: () => returnToSearch ? openSearch(returnToSearch) : openShelf() }, returnToSearch ? t('返回检索结果') : t('回到书库'));
+  banner.append(h('span', {}, t('试读中 · 尚未加入书架')),
     h('div', { class: 'trial-actions' }, h('span', { class: 'split-btn' }, add, choose), back));
 }
 
@@ -1353,7 +1400,7 @@ function resetReader(to = $('#empty'), { animated = true, outgoing = null, refre
   state.lastRangeKey = null;
   state.vocabFilter = 'all';
   localStorage.removeItem('marginalia.last');
-  document.title = 'Marginalia · 页边';
+  document.title = t('Marginalia · 页边');
   for (const id of ['view-seg', 'btn-toc']) $(`#${id}`).hidden = true;
   const shown = showPage(to, { animated });
   (outgoing || shown).then(() => {
@@ -1377,11 +1424,11 @@ function resetReader(to = $('#empty'), { animated = true, outgoing = null, refre
 
 function discChips(paper) {
   const list = paper.disciplinesLLM?.length ? paper.disciplinesLLM : paper.disciplines || [];
-  const src = paper.disciplinesLLM?.length ? '精分类' : (paper.discSource || '离线初判');
-  if (!list.length) return [h('span', { class: 'chip' }, '学科：未分类')];
+  const src = paper.disciplinesLLM?.length ? t('精分类') : t(paper.discSource || '离线初判');
+  if (!list.length) return [h('span', { class: 'chip' }, t('学科：未分类'))];
   return [
-    ...list.slice(0, 3).map((d, i) => h('span', { class: i === 0 ? 'chip ink' : 'chip', title: d.en || '' }, d.zh, d.score != null && !paper.disciplinesLLM?.length ? h('b', {}, ` ${d.score}%`) : null)),
-    h('span', { class: 'chip', title: '分类来源' }, src),
+    ...list.slice(0, 3).map((d, i) => h('span', { class: i === 0 ? 'chip ink' : 'chip', title: d.en || '' }, discLabel(d), d.score != null && !paper.disciplinesLLM?.length ? h('b', {}, ` ${d.score}%`) : null)),
+    h('span', { class: 'chip', title: t('分类来源') }, src),
   ];
 }
 
@@ -1415,8 +1462,8 @@ function hydrateFigures(paper, sections) {
   if (!paper.pdf) {
     frames.forEach(f => {
       f.closest('figure').classList.add('no-crop');
-      f.replaceChildren(h('span', {}, '这台电脑上暂无原版 PDF，无法显示插图。'), ' ',
-        h('button', { type: 'button', class: 'btn link', onclick: () => setView('pdf') }, '前往原版 PDF 获取'));
+      f.replaceChildren(h('span', {}, t('这台电脑上暂无原版 PDF，无法显示插图。')), ' ',
+        h('button', { type: 'button', class: 'btn link', onclick: () => setView('pdf') }, t('前往原版 PDF 获取')));
     });
     return;
   }
@@ -1449,13 +1496,13 @@ async function pumpFigures(paper) {
           url = URL.createObjectURL(blob);
           figs.urls.set(fig.id, url);
         }
-        const img = h('img', { src: url, alt: fig.label ? `${fig.label}（截取自原版 PDF 第 ${fig.page + 1} 页）` : `截取自原版 PDF 第 ${fig.page + 1} 页的图`, loading: 'lazy', decoding: 'async' });
+        const img = h('img', { src: url, alt: fig.label ? t('{0}（截取自原版 PDF 第 {1} 页）', fig.label, fig.page + 1) : t('截取自原版 PDF 第 {0} 页的图', fig.page + 1), loading: 'lazy', decoding: 'async' });
         img.addEventListener('load', () => frame.classList.add('ready'), { once: true });
         frame.replaceChildren(img);
       } catch (e) {
         console.error(e);
         frame.closest('figure')?.classList.add('no-crop');
-        frame.replaceChildren(h('button', { type: 'button', class: 'btn link', onclick: () => setView('pdf') }, `这张图未能截取，到原版 PDF 第 ${fig.page + 1} 页查看`));
+        frame.replaceChildren(h('button', { type: 'button', class: 'btn link', onclick: () => setView('pdf') }, t('这张图未能截取，到原版 PDF 第 {0} 页查看', fig.page + 1)));
       }
     }
   } finally { figs.busy = false; }
@@ -1545,35 +1592,35 @@ function renderReflowStatus() {
       if (reflowRuns.get(key)?.phase === 'done') reflowRuns.delete(key);
       publishReflow(paper, saved);
     } catch {
-      toast('未能保存排版显示选项，请重试。');
+      toast(t('未能保存排版显示选项，请重试。'));
     }
   };
   const retry = () => {
     if (!llm.hasKey()) { openSettings(); return; }
     assistReflow(paper, { force: true });
   };
-  const tip = original ? '查看校对排版' : '已由 LLM 校对排版，点击查看原始解析';
+  const tip = original ? t('查看校对排版') : t('已由 LLM 校对排版，点击查看原始解析');
   const menu = h('details', { class: 'reflow-menu', onkeydown: event => {
     if (event.key === 'Escape' && event.currentTarget.open) {
       event.stopPropagation();
       event.currentTarget.open = false;
       $('summary', event.currentTarget).focus({ preventScroll: true });
     }
-  } }, h('summary', { title: '排版校对选项', 'aria-label': '排版校对选项' }, '⋯'),
+  } }, h('summary', { title: t('排版校对选项'), 'aria-label': t('排版校对选项') }, '⋯'),
   h('div', { class: 'reflow-menu-items' },
-    available ? button(original ? '查看校对排版' : '查看原始解析', toggle) : null,
-    button('重新校对排版', retry)));
+    available ? button(original ? t('查看校对排版') : t('查看原始解析'), toggle) : null,
+    button(t('重新校对排版'), retry)));
   let label;
   if (phase === 'working') {
-    label = h('span', {}, h('span', { role: 'status', class: 'reflow-working' }, '正在校对排版…'),
-      button('取消', () => run.controller.abort('cancelled')));
+    label = h('span', {}, h('span', { role: 'status', class: 'reflow-working' }, t('正在校对排版…')),
+      button(t('取消'), () => run.controller.abort('cancelled')));
   } else if (phase === 'failed') {
-    label = h('span', {}, h('span', { role: 'status' }, available ? '重新校对失败' : '排版校对失败'),
-      ' · ', button('重试', retry), original ? ' · 原始解析' : null);
+    label = h('span', {}, h('span', { role: 'status' }, available ? t('重新校对失败') : t('排版校对失败')),
+      ' · ', button(t('重试'), retry), original ? t(' · 原始解析') : null);
   } else if (phase === 'done' && !original) {
-    label = h('span', {}, h('span', { role: 'status' }, '已校对排版'), ' · ', button('撤销', toggle));
+    label = h('span', {}, h('span', { role: 'status' }, t('已校对排版')), ' · ', button(t('撤销'), toggle));
   } else {
-    label = button(original ? '原始解析' : '✓', toggle, tip);
+    label = button(original ? t('原始解析') : '✓', toggle, tip);
   }
   const hadFocus = root.contains(document.activeElement);
   root.replaceChildren(...[
@@ -1782,7 +1829,7 @@ async function upgradeParse(paper) {
       Object.assign(state.paper, saved);
       renderReflowStatus();
       repaintReflow(anchor);
-      toast('已用新版排版重新整理这篇论文的正文：段落分开，图片也排进来了。');
+      toast(t('已用新版排版重新整理这篇论文的正文：段落分开，图片也排进来了。'));
     }
     void assistReflow(saved);
   } catch (e) {
@@ -1805,7 +1852,7 @@ function renderMathPart(part, key) {
   if (!result.ok) return part.raw;
   const el = h('span', { class: 'm-math', dataset: { rawTex: part.tex, mathSrc: key ? 'llm' : 'metadata' },
     'aria-expanded': key ? 'false' : null, tabindex: key ? '0' : null, role: key ? 'button' : null,
-    'aria-haspopup': key ? 'dialog' : null, 'aria-label': key ? '公式原稿对照 · ' + part.tex : null });
+    'aria-haspopup': key ? 'dialog' : null, 'aria-label': key ? t('公式原稿对照 · {0}', part.tex) : null });
   const rendered = h('span', { class: 'math-rendered' });
   rendered.innerHTML = result.html;
   el.append(rendered);
@@ -1907,9 +1954,9 @@ function showFormula(anchor, focus = false) {
   anchor.setAttribute('aria-expanded', 'true');
   const { part, key } = info;
   const copy = h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => {
-    try { await navigator.clipboard.writeText(part.tex); copy.textContent = '已复制'; }
-    catch { toast('复制失败，请选中 LaTeX 源码后手动复制。'); }
-  } }, '复制 LaTeX');
+    try { await navigator.clipboard.writeText(part.tex); copy.textContent = t('已复制'); }
+    catch { toast(t('复制失败，请选中 LaTeX 源码后手动复制。')); }
+  } }, t('复制 LaTeX'));
   const isOriginal = restoredMath.has(key);
   const storageKey = restoredMathKey(state.paper.id);
   const setOriginal = original => {
@@ -1923,14 +1970,14 @@ function showFormula(anchor, focus = false) {
       refreshMathDisplay();
     }
   };
-  popover.replaceChildren(h('h3', {}, '公式原稿对照'),
-    h('dl', {}, h('dt', {}, 'PDF 原文'), h('dd', {}, part.raw), h('dt', {}, 'LaTeX 源码'), h('dd', {}, h('code', {}, part.tex))),
+  popover.replaceChildren(h('h3', {}, t('公式原稿对照')),
+    h('dl', {}, h('dt', {}, t('PDF 原文')), h('dd', {}, part.raw), h('dt', {}, t('LaTeX 源码')), h('dd', {}, h('code', {}, part.tex))),
     h('div', { class: 'row' }, copy,
       h('button', { type: 'button', class: 'btn ghost sm', onclick: () => {
         setOriginal(!isOriginal);
         hideFormula({ focus: true });
-        if (!isOriginal) toast('已还原该公式为 PDF 原文', { label: '撤销', run: () => setOriginal(false) });
-      } }, isOriginal ? '恢复公式排版' : '还原为原文')));
+        if (!isOriginal) toast(t('已还原该公式为 PDF 原文'), { label: t('撤销'), run: () => setOriginal(false) });
+      } }, isOriginal ? t('恢复公式排版') : t('还原为原文'))));
   showSurface(popover, true, { transform: 'translateY(-4px)' });
   placeReaderPopover(popover, anchor);
   if (focus) copy.focus({ preventScroll: true });
@@ -1939,7 +1986,7 @@ function showFormula(anchor, focus = false) {
 function bindReaderSurfaces() {
   const flow = $('#flow');
   const formula = h('div', { id: 'formula-pop', class: 'reader-pop', role: 'dialog',
-    'aria-label': '公式原稿对照', hidden: true, inert: true });
+    'aria-label': t('公式原稿对照'), hidden: true, inert: true });
   document.body.append(formula);
   const fromFormula = target => target?.closest?.('.m-math[data-math-src="llm"]');
   const deferClose = () => {
@@ -2046,7 +2093,7 @@ function renderFlow() {
         id: b.figureId ? `cap-${b.figureId}` : null, dataset }, content));
       else if (b.type === 'equation' || b.mathLatex) sec.append(h('div', { class: 'equation', dataset }, content));
       else sec.append(h('p', { class: 'para', dataset },
-        h('span', { class: 'para-tools' }, h('button', { title: '翻译这一段', 'aria-label': '翻译这一段', onclick: translatePara }, '译')),
+        h('span', { class: 'para-tools' }, h('button', { title: t('翻译这一段'), 'aria-label': t('翻译这一段'), onclick: translatePara }, t('译'))),
         content));
     }
     kids.push(sec);
@@ -2054,12 +2101,12 @@ function renderFlow() {
   if (p.references?.length) {
     const refs = h('div', { class: 'refs collapsed', id: 'refs' }, h('h2', {}, 'References'),
       h('ol', {}, p.references.map((r, index) => h('li', { id: 'ref-' + (index + 1) }, r))));
-    if (p.references.length > 8) refs.append(h('button', { class: 'btn link', onclick: e => { refs.classList.toggle('collapsed'); e.target.textContent = refs.classList.contains('collapsed') ? `展开全部 ${p.references.length} 条参考文献` : '收起参考文献'; } }, `展开全部 ${p.references.length} 条参考文献`));
+    if (p.references.length > 8) refs.append(h('button', { class: 'btn link', onclick: e => { refs.classList.toggle('collapsed'); e.target.textContent = refs.classList.contains('collapsed') ? t('展开全部 {0} 条参考文献', p.references.length) : t('收起参考文献'); } }, t('展开全部 {0} 条参考文献', p.references.length)));
     kids.push(refs);
   }
   if (!p.sections?.length && !p.abstract) kids.push(h('div', { class: 'pane-empty', lang: 'zh-CN' },
-    h('p', {}, '没有提取到正文文字。可能是扫描件，可以切换到原版 PDF 浏览。'),
-    h('button', { class: 'btn ghost', onclick: () => setView('pdf') }, '切换原版 PDF')));
+    h('p', {}, t('没有提取到正文文字。可能是扫描件，可以切换到原版 PDF 浏览。')),
+    h('button', { class: 'btn ghost', onclick: () => setView('pdf') }, t('切换原版 PDF'))));
   art.replaceChildren(...kids);
   hydrateFigures(state.paper, p.sections);
   indexReaderHighlights();
@@ -2074,16 +2121,16 @@ function startLlmTimeout(ctl) {
 
 function llmIssue(error, ctl, retry, fallback, timeoutSeconds = llmTimeoutSeconds) {
   if (ctl.signal.reason === 'timeout') {
-    return { msg: `接口等待超时（已超过 ${timeoutSeconds} 秒）。请确认网络通畅或本地服务正在运行，然后重试。`, action: ['重试', retry] };
+    return { msg: t('接口等待超时（已超过 {0} 秒）。请确认网络通畅或本地服务正在运行，然后重试。', timeoutSeconds), action: [t('重试'), retry] };
   }
-  const action = error.status === 401 || error.status === 403 ? ['打开 API 设置', openSettings]
-    : [error.raw !== undefined ? '重新解析' : '重试', retry];
+  const action = error.status === 401 || error.status === 403 ? [t('打开 API 设置'), openSettings]
+    : [error.raw !== undefined ? t('重新解析') : t('重试'), retry];
   return { msg: error instanceof llm.LlmError ? error.message : fallback, raw: error.raw, action };
 }
 
 function renderIssue({ msg, raw, action }) {
   return h('div', { class: 'err', role: 'alert' }, h('p', {}, msg),
-    raw !== undefined ? h('pre', { class: 'raw', tabindex: '0', 'aria-label': '模型原始回复' }, raw || '（原始回复为空）') : null,
+    raw !== undefined ? h('pre', { class: 'raw', tabindex: '0', 'aria-label': t('模型原始回复') }, raw || t('（原始回复为空）')) : null,
     action ? h('button', { type: 'button', class: 'btn ghost sm', onclick: action[1] }, action[0]) : null);
 }
 
@@ -2117,9 +2164,9 @@ async function runTranslation(p, anchor = null) {
   const text = mathToPlain(readerTextParts(p));
   const box = h('div', { class: 'translation-body' });
   const fold = anchor ? h('div', { class: 'reader-pop book-translation', role: 'dialog',
-    'aria-label': '段落译文', hidden: true, lang: 'zh-CN' },
-    h('div', { class: 'row' }, h('h3', {}, '段落译文'),
-      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => closeBookTranslation({ focus: true }) }, '关闭')), box)
+    'aria-label': t('段落译文'), hidden: true, lang: 'zh-CN' },
+    h('div', { class: 'row' }, h('h3', {}, t('段落译文')),
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => closeBookTranslation({ focus: true }) }, t('关闭'))), box)
     : h('div', { class: 'translation', lang: 'zh-CN' }, h('div', { class: 'translation-clip' }, box));
   const retry = () => { fold.remove(); runTranslation(p, anchor); };
   const position = () => { if (anchor && fold.isConnected) placeReaderPopover(fold, anchor); };
@@ -2135,21 +2182,21 @@ async function runTranslation(p, anchor = null) {
       { duration: 240, easing: revealEase });
   }
   if (!llm.hasKey()) {
-    box.append(renderIssue({ msg: '尚未配置 API Key。请打开「API 设置」填写密钥，再重试翻译。', action: ['打开 API 设置', openSettings] }),
-      h('button', { class: 'btn ghost sm', onclick: retry }, '重试'));
+    box.append(renderIssue({ msg: t('尚未配置 API Key。请打开「API 设置」填写密钥，再重试翻译。'), action: [t('打开 API 设置'), openSettings] }),
+      h('button', { class: 'btn ghost sm', onclick: retry }, t('重试')));
     position();
     return;
   }
   const ctl = new AbortController();
   state.translations.set(p, ctl);
-  const label = h('span', {}, '正在翻译这一段…');
+  const label = h('span', {}, t('正在翻译这一段…'));
   box.append(h('p', { class: 'status-line' }, label,
     h('button', { class: 'btn link', onclick: () => {
       ctl.abort();
-      box.replaceChildren(renderIssue({ msg: '已取消翻译。', action: ['重试', retry] }));
-    } }, '取消')));
+      box.replaceChildren(renderIssue({ msg: t('已取消翻译。'), action: [t('重试'), retry] }));
+    } }, t('取消'))));
   position();
-  const timer = setTimeout(() => { label.textContent = '正在翻译这一段… 已等待 10 秒'; position(); }, 10000);
+  const timer = setTimeout(() => { label.textContent = t('正在翻译这一段… 已等待 10 秒'); position(); }, 10000);
   const timeout = startLlmTimeout(ctl);
   try {
     const translation = await llm.translateParagraph(text, { paper: displayedPaper(), signal: ctl.signal });
@@ -2157,7 +2204,7 @@ async function runTranslation(p, anchor = null) {
     box.textContent = translation;
   } catch (err) {
     if (ctl.signal.aborted && ctl.signal.reason !== 'timeout') return;
-    box.replaceChildren(renderIssue(llmIssue(err, ctl, retry, '翻译失败。请检查网络和 API 设置后重试。')));
+    box.replaceChildren(renderIssue(llmIssue(err, ctl, retry, t('翻译失败。请检查网络和 API 设置后重试。'))));
   } finally {
     clearTimeout(timer);
     clearTimeout(timeout);
@@ -2172,7 +2219,7 @@ function renderToc() {
   const list = $('#toc-list');
   const active = $('a.active', list)?.dataset.target;
   const indicator = $('.motion-indicator', list);
-  if (!p) { list.replaceChildren(h('p', { class: 'toc-empty' }, '导入论文后，这里会列出章节。')); $('#toc-meta').replaceChildren(); return; }
+  if (!p) { list.replaceChildren(h('p', { class: 'toc-empty' }, t('导入论文后，这里会列出章节。'))); $('#toc-meta').replaceChildren(); return; }
   $('#toc-meta').replaceChildren(...discChips(p));
   const counts = {};
   for (const word of state.vocab.values()) {
@@ -2184,14 +2231,14 @@ function renderToc() {
   const agg = {}; let cur = null;
   for (const o of p.outline || []) { if (o.level === 1) cur = o.id; if (cur) agg[cur] = (agg[cur] || 0) + (counts[o.id] || 0); }
   const items = [];
-  if (p.abstract) items.push(h('a', { href: '#abstract', class: 'l1', dataset: { target: 'abstract' } }, h('span', { class: 'num' }, ''), h('span', { class: 't' }, 'Abstract'), counts.abstract ? h('span', { class: 'wc', title: '本节收藏的词' }, `· ${counts.abstract}`) : null));
+  if (p.abstract) items.push(h('a', { href: '#abstract', class: 'l1', dataset: { target: 'abstract' } }, h('span', { class: 'num' }, ''), h('span', { class: 't' }, 'Abstract'), counts.abstract ? h('span', { class: 'wc', title: t('本节收藏的词') }, `· ${counts.abstract}`) : null));
   for (const o of p.outline || []) {
     const n = o.level === 1 ? agg[o.id] : counts[o.id];
     items.push(h('a', { href: `#sec-${o.id}`, class: `l${o.level}`, dataset: { target: `sec-${o.id}` } },
-      h('span', { class: 'num' }, o.number || ''), texElement('span', { class: 't' }, o.title), n ? h('span', { class: 'wc', title: '本节收藏的词' }, `· ${n}`) : null));
+      h('span', { class: 'num' }, o.number || ''), texElement('span', { class: 't' }, o.title), n ? h('span', { class: 'wc', title: t('本节收藏的词') }, `· ${n}`) : null));
   }
   if (p.references?.length) items.push(h('a', { href: '#refs', class: 'l1', dataset: { target: 'refs' } }, h('span', { class: 'num' }, ''), h('span', { class: 't' }, 'References'), h('span', { class: 'wc', style: 'color:var(--muted)' }, p.references.length)));
-  if (!(p.outline || []).length) items.push(h('div', { class: 'toc-empty' }, h('p', {}, '未能自动提取目录。这篇 PDF 缺少标准章节标题，正文仍可正常阅读与划词。'), h('button', { class: 'btn link', onclick: () => { closeDialog($('#dlg-toc')); setView('pdf'); } }, '切换原版 PDF 查看')));
+  if (!(p.outline || []).length) items.push(h('div', { class: 'toc-empty' }, h('p', {}, t('未能自动提取目录。这篇 PDF 缺少标准章节标题，正文仍可正常阅读与划词。')), h('button', { class: 'btn link', onclick: () => { closeDialog($('#dlg-toc')); setView('pdf'); } }, t('切换原版 PDF 查看'))));
   list.replaceChildren(indicator || document.createTextNode(''), ...items);
   updateSpotlightToc();
   if (active) {
@@ -2267,14 +2314,14 @@ const zoomModes = {
   pdf: {
     key: 'marginalia.pdfZoom',
     steps: [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3],
-    label: 'PDF 缩放',
-    reset: '适合宽度',
+    label: t('PDF 缩放'),
+    reset: t('适合宽度'),
   },
   flow: {
     key: 'marginalia.flowZoom',
     steps: [0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.75, 2],
-    label: '重排正文缩放',
-    reset: '默认大小',
+    label: t('重排正文缩放'),
+    reset: t('默认大小'),
   },
 };
 const clampPdfScale = scale => Math.max(0.25, Math.min(4.5, scale));
@@ -2294,9 +2341,9 @@ function createZoomBar(mode) {
     h('button', { type: 'button', class: `btn ghost sm ${className}`, 'aria-label': label, onclick }, text);
   const reset = () => setReadingZoom(mode, 1);
   const bar = h('div', { class: 'pdf-zoom', role: 'group', 'aria-label': zoom.label },
-    button('−', () => stepReadingZoom(mode, -1), '缩小'),
+    button('−', () => stepReadingZoom(mode, -1), t('缩小')),
     button('', reset, null, 'pdf-zoom-value'),
-    button('+', () => stepReadingZoom(mode, 1), '放大'),
+    button('+', () => stepReadingZoom(mode, 1), t('放大')),
     button(zoom.reset, reset));
   updateZoomBar(bar, mode);
   return bar;
@@ -2308,8 +2355,8 @@ function updateZoomBar(bar, mode) {
   out.disabled = value <= steps[0];
   const pct = Math.round(value * 100);
   percent.textContent = `${pct}%`;
-  percent.setAttribute('aria-label', `当前缩放 ${pct}%，点击恢复${reset}`);
-  percent.title = `恢复${reset}`;
+  percent.setAttribute('aria-label', t('当前缩放 {0}%，点击恢复{1}', pct, reset));
+  percent.title = t('恢复{0}', reset);
   zoomIn.disabled = value >= steps.at(-1);
 }
 
@@ -2319,7 +2366,7 @@ function stepReadingZoom(mode, direction) {
   if (next !== undefined) setReadingZoom(mode, next);
 }
 
-const flowModes = { continuous: '连续', masonry: '瀑布', book: '翻书' };
+const flowModes = { continuous: t('连续'), masonry: t('瀑布'), book: t('翻书') };
 const flowModeKey = 'marginalia.flowMode';
 const flowAnchorKey = paper => 'marginalia.flowAnchor.' + paper.id;
 const bookHintKey = 'marginalia.bookHintSeen';
@@ -2469,12 +2516,12 @@ function closeReaderSearch() {
 function openReaderSearch() {
   const pop = $('#book-find');
   if (readerSearch) { $('input', pop).focus(); return; }
-  const input = h('input', { class: 'input', type: 'search', placeholder: '查找正文', 'aria-label': '查找正文' });
+  const input = h('input', { class: 'input', type: 'search', placeholder: t('查找正文'), 'aria-label': t('查找正文') });
   const status = h('span', { role: 'status', class: 'hint' });
   const search = readerSearch = { index: -1, hits: [] };
   function move(step) {
     const count = search.hits.length;
-    if (!count) { status.textContent = input.value.trim() ? '未找到匹配' : ''; return; }
+    if (!count) { status.textContent = input.value.trim() ? t('未找到匹配') : ''; return; }
     search.index = (search.index + step + count) % count;
     const { block, range } = search.hits[search.index];
     jumpToReadingBlock(block, range);
@@ -2503,9 +2550,9 @@ function openReaderSearch() {
     move(event.shiftKey ? -1 : 1);
   };
   const close = () => { closeReaderSearch(); $('#btn-find-book').focus(); };
-  pop.replaceChildren(input, h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': '上一处', onclick: () => move(-1) }, '↑'),
-    h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': '下一处', onclick: () => move(1) }, '↓'),
-    h('button', { type: 'button', class: 'btn ghost sm', onclick: close }, '关闭'), status);
+  pop.replaceChildren(input, h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': t('上一处'), onclick: () => move(-1) }, '↑'),
+    h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': t('下一处'), onclick: () => move(1) }, '↓'),
+    h('button', { type: 'button', class: 'btn ghost sm', onclick: close }, t('关闭')), status);
   showSurface(pop, true, { transform: 'translateY(-4px)' });
   input.focus();
 }
@@ -2559,7 +2606,7 @@ function setReadingZoom(mode, value) {
 
 const flowZoomBar = createZoomBar('flow');
 flowZoomBar.append(h('div', { id: 'reflow-assist', hidden: '' }));
-const flowSeg = h('div', { id: 'flow-mode-seg', class: 'seg', role: 'tablist', 'aria-label': '阅读版式' },
+const flowSeg = h('div', { id: 'flow-mode-seg', class: 'seg', role: 'tablist', 'aria-label': t('阅读版式') },
   Object.entries(flowModes).map(([mode, label]) => h('button', { type: 'button', role: 'tab', 'aria-controls': 'flow',
     dataset: { mode }, onclick: event => {
       changeFlowMode(mode);
@@ -2579,7 +2626,7 @@ flowSeg.onkeydown = event => {
   buttons[next].focus();
 };
 const bookFind = h('div', { class: 'book-find-wrap' },
-  h('button', { id: 'btn-find-book', type: 'button', class: 'btn ghost sm', onclick: openReaderSearch }, '查找'),
+  h('button', { id: 'btn-find-book', type: 'button', class: 'btn ghost sm', onclick: openReaderSearch }, t('查找')),
   h('div', { id: 'book-find', class: 'an-filter', role: 'search', hidden: true, inert: true }));
 $('#flow-zoom').append(flowZoomBar, flowSeg, bookFind);
 updateFlowModeControls();
@@ -2642,7 +2689,7 @@ async function renderPdfView() {
   if (!paper.pdf && !state.doc && !(await fetchMissingPdf(paper, box))) return;
   const isCurrent = () => pdfView === view && state.paper === paper;
   if (!isCurrent() || state.view !== 'pdf') return;
-  box.replaceChildren(h('p', { class: 'pdf-loading' }, '正在打开原版 PDF…'));
+  box.replaceChildren(h('p', { class: 'pdf-loading' }, t('正在打开原版 PDF…')));
   try {
     const doc = state.doc || await openPdf(new Uint8Array(paper.pdf));
     if (!isCurrent()) { if (doc !== state.doc) await doc.destroy(); return; }
@@ -2674,8 +2721,8 @@ async function renderPdfView() {
     if (state.doc === view.doc) state.doc = null;
     console.error(e);
     box.replaceChildren(h('div', { class: 'pdf-loading' },
-      renderIssue({ msg: '无法打开原版 PDF。可以重试，或切换到重排正文继续阅读。', action: ['重试', renderPdfView] }),
-      h('button', { class: 'btn ghost sm', onclick: () => setView('flow') }, '切换重排正文')));
+      renderIssue({ msg: t('无法打开原版 PDF。可以重试，或切换到重排正文继续阅读。'), action: [t('重试'), renderPdfView] }),
+      h('button', { class: 'btn ghost sm', onclick: () => setView('flow') }, t('切换重排正文'))));
   }
 }
 
@@ -2742,7 +2789,7 @@ async function renderPdfPage(view, slot) {
   const tmp = document.createElement('div');
   const isCurrent = () => view === pdfView && holder.isConnected && view.revision === revision;
   slot.error?.remove();
-  if (!slot.content) holder.replaceChildren(h('p', { class: 'hint' }, `正在渲染第 ${n} 页…`));
+  if (!slot.content) holder.replaceChildren(h('p', { class: 'hint' }, t('正在渲染第 {0} 页…', n)));
   try {
     const content = await renderPage(doc, n, tmp, scale);
     if (!isCurrent()) return;
@@ -2752,8 +2799,8 @@ async function renderPdfPage(view, slot) {
   } catch (e) {
     if (!isCurrent()) return;
     console.error(e);
-    slot.error = renderIssue({ msg: `第 ${n} 页渲染失败。可以单独重试这一页。`,
-      action: ['重试', () => {
+    slot.error = renderIssue({ msg: t('第 {0} 页渲染失败。可以单独重试这一页。', n),
+      action: [t('重试'), () => {
         slot.requestedRevision = null;
         renderPdfPage(view, slot);
       }] });
@@ -2783,7 +2830,7 @@ function onSelection() {
 
 function lookupRange(range, text) {
   if (!text || !/\p{Script=Latin}/u.test(text)) return false;
-  if (text.length > 80) { toast(`当前选中了 ${text.length} 个字符，更像一整段话。请框选单个英文词或 2~4 词的术语短语。`); return false; }
+  if (text.length > 80) { toast(t('当前选中了 {0} 个字符，更像一整段话。请框选单个英文词或 2~4 词的术语短语。', text.length)); return false; }
   const key = rangeKey(range);
   const same = state.current?.word.toLowerCase() === text.toLowerCase() && state.current.rangeKey === key;
   if (same && !$('#pane-card').hidden && $('#ink').childElementCount) return true;
@@ -2941,7 +2988,7 @@ function onReaderClick(e) {
     if (!clickLookupEnabled()) return;
     if (lookupRange(range, text) && !localStorage.getItem(clickLookupSeenKey)) {
       localStorage.setItem(clickLookupSeenKey, '1');
-      toast('已开启点读：单击单词即可查词，拖选可以查短语。可在「API 设置」里关闭。');
+      toast(t('已开启点读：单击单词即可查词，拖选可以查短语。可在「API 设置」里关闭。'));
     }
   }, 260); // long enough for a double-click to start; a double-click then selects the same word anyway
 }
@@ -2951,7 +2998,7 @@ function sentenceAround(text, offset) {
   let m, best = '';
   // simple splitter that does not break on "e.g." / "Fig." / "et al."
   const safe = text.replace(/\$[^$\n]+\$|\b(e\.g|i\.e|et al|Fig|Eq|Sec|vs|cf|etc|Tab|No|approx)\./gi,
-    value => value.replace(/[.!?]/g, char => ({ '.': '․', '!': 'ǃ', '?': '？' })[char]));
+    value => value.replace(/[.!?]/g, char => ({ '.': '․', '!': 'ǃ', '?': t('？') })[char]));
   while ((m = re.exec(safe))) {
     if (m.index <= offset && offset <= m.index + m[0].length) { best = m[0]; break; }
     if (!m[0]) break;
@@ -3282,16 +3329,16 @@ function clearInk(fast) {
 function renderCardEmpty() {
   const pointLookup = clickLookupEnabled();
   $('#pane-card').replaceChildren(h('div', { class: 'pane-empty' },
-    h('h3', {}, pointLookup ? '点击或框选正文里的英文词' : '在正文框选一个英文词'),
-    h('p', {}, pointLookup ? '单击单词即可查词，拖选可查短语；页边会给出释义、所属知识领域，以及它在当前句子里的作用。'
-      : '拖选单词或短语，页边会给出释义、所属知识领域，以及它在当前句子里的作用。'),
-    h('p', { class: 'hint' }, '已收藏的词在正文里有一条朱色点线，点一下就能回看。'),
-    h('p', { class: 'hint' }, '把鼠标移到段落左侧，可以整段翻译')));
+    h('h3', {}, pointLookup ? t('点击或框选正文里的英文词') : t('在正文框选一个英文词')),
+    h('p', {}, pointLookup ? t('单击单词即可查词，拖选可查短语；页边会给出释义、所属知识领域，以及它在当前句子里的作用。')
+      : t('拖选单词或短语，页边会给出释义、所属知识领域，以及它在当前句子里的作用。')),
+    h('p', { class: 'hint' }, t('已收藏的词在正文里有一条朱色点线，点一下就能回看。')),
+    h('p', { class: 'hint' }, t('把鼠标移到段落左侧，可以整段翻译'))));
 }
 
 function quoteWithMark(sentence, word) {
   const q = h('p', { class: 'card-quote' });
-  if (!sentence) { q.textContent = '（没有找到原句）'; return q; }
+  if (!sentence) { q.textContent = t('（没有找到原句）'); return q; }
   const re = new RegExp('(' + escRe(word) + ')', 'i');
   const needle = word.toLowerCase();
   for (const part of splitTex(sentence)) {
@@ -3316,8 +3363,14 @@ async function lookup(word, ctx, { force = false } = {}) {
   const cached = paper.wordCache && Object.hasOwn(paper.wordCache, key) ? paper.wordCache[key] : null;
   const savedData = saved?.meaning && saved.paperId === paper.id ? entryToData(saved) : null;
   if (!force && (cached || savedData)) {
-    if (!cached) lookupArgs.paper = { ...lookupArgs.paper, wordCache: { ...paper.wordCache, [key]: savedData } };
-    const data = await llm.explainWord(lookupArgs);
+    const known = cached || savedData;
+    let data;
+    // A definition written in the other language is shown as is, with a badge; 「重新解析」 regenerates it.
+    if ((known.lang || 'zh-CN') !== getLang()) data = { ...known, lang: known.lang || 'zh-CN', reusedFromPaper: true };
+    else {
+      if (!cached) lookupArgs.paper = { ...lookupArgs.paper, wordCache: { ...paper.wordCache, [key]: savedData } };
+      data = await llm.explainWord(lookupArgs);
+    }
     if (state.current !== current) return;
     current.data = data;
     renderCard({ word, ctx, data, animate: true, reparse: retry });
@@ -3325,7 +3378,7 @@ async function lookup(word, ctx, { force = false } = {}) {
   }
   renderCard({ word, ctx, data: null, loading: true, animate: true });
   if (!llm.hasKey()) {
-    renderCard({ word, ctx, reparse: retry, error: { msg: '尚未配置 API Key，暂时无法解析词义。你可以先收藏这个词和原句，或打开「API 设置」填好后再查。', action: ['打开 API 设置', openSettings] } });
+    renderCard({ word, ctx, reparse: retry, error: { msg: t('尚未配置 API Key，暂时无法解析词义。你可以先收藏这个词和原句，或打开「API 设置」填好后再查。'), action: [t('打开 API 设置'), openSettings] } });
     return;
   }
   const ctl = state.cardCtl = new AbortController();
@@ -3333,7 +3386,7 @@ async function lookup(word, ctx, { force = false } = {}) {
   const label = $('#card-status-text');
   const timer = setInterval(() => {
     const seconds = Math.round((Date.now() - t0) / 1000);
-    if (seconds >= 3) label.textContent = `正在结合上下文解析「${word}」… ${seconds}s`;
+    if (seconds >= 3) label.textContent = t('正在结合上下文解析「{0}」… {1}s', word, seconds);
   }, 500);
   const timeout = startLlmTimeout(ctl);
   try {
@@ -3349,14 +3402,14 @@ async function lookup(word, ctx, { force = false } = {}) {
     if (saved && state.vocab.has(key)) { await store.saveWord({ ...dataToEntry(word, ctx, data), word: key }); await refreshVocab(); }
   } catch (error) {
     if (state.current !== current || (ctl.signal.aborted && ctl.signal.reason !== 'timeout')) return;
-    const issue = llmIssue(error, ctl, retry, '词义解析失败。请检查网络和 API 设置后重试。');
+    const issue = llmIssue(error, ctl, retry, t('词义解析失败。请检查网络和 API 设置后重试。'));
     renderCard({ word, ctx, error: issue, reparse: issue.action[1] === openSettings ? retry : null });
   } finally { clearInterval(timer); clearTimeout(timeout); }
 }
 
 function entryToData(e) {
   return { word: e.display || e.word, lemma: e.lemma, phonetic: e.phonetic, pos: e.pos, meaning: e.meaning, senses: e.senses || [],
-    domain: { field: e.domain || '', explain: e.domainExplain || '' }, role: e.role, collocations: e.collocations || [], level: e.level, _model: e._model };
+    domain: { field: e.domain || '', explain: e.domainExplain || '' }, role: e.role, collocations: e.collocations || [], level: e.level, _model: e._model, lang: e.lang || 'zh-CN' };
 }
 function dataToEntry(word, ctx, data) {
   const d = data || {};
@@ -3367,8 +3420,18 @@ function dataToEntry(word, ctx, data) {
     role: d.role || '', collocations: d.collocations || [], level: d.level || '',
     context: ctx.sentence || '', sectionId: ctx.sectionId || '', sectionTitle: ctx.sectionTitle || '',
     paperId: paper?.id || '', paperTitle: paper?.title || '',
-    discipline: (paper?.disciplinesLLM?.[0] || paper?.disciplines?.[0])?.zh || '',
+    discipline: discLabel(paper?.disciplinesLLM?.[0] || paper?.disciplines?.[0]),
+    lang: d.lang || (d.meaning ? 'zh-CN' : getLang()),
   };
+}
+
+// Content an LLM wrote in the other interface language: shown as is, with a badge and a way to regenerate.
+const otherLang = data => !!data && (data.lang || 'zh-CN') !== getLang();
+function langBadge(data, regenerate) {
+  if (!otherLang(data)) return null;
+  return h('p', { class: 'lang-badge' },
+    h('span', { class: 'chip' }, t('以{0}生成', langMeta(data.lang || 'zh-CN').label)),
+    regenerate ? h('button', { type: 'button', class: 'btn ghost sm', onclick: regenerate }, t('用{0}重新生成', langMeta().label)) : null);
 }
 
 function renderCard({ word, ctx, data, loading, error, animate, reveal, reparse }) {
@@ -3377,8 +3440,8 @@ function renderCard({ word, ctx, data, loading, error, animate, reveal, reparse 
   const awaiting = Boolean(flight.el && flight.done);
   // While a word is flying in, the card only fades (a sliding card would move the landing spot).
   const card = h('div', { class: 'index-card' + (animate ? ' card-fade' : '') + (awaiting ? ' awaiting-word' : '') });
-  const saveBtn = h('button', { class: 'save-btn', 'aria-pressed': String(isSaved), title: isSaved ? '点击取消收藏' : '收藏这个词和原句', onclick: () => toggleSave(word, ctx, saveBtn) },
-    h('span', { class: 'seal', 'aria-hidden': 'true' }, '藏'), h('span', { class: 'lbl' }, isSaved ? '已收藏' : '收藏'));
+  const saveBtn = h('button', { class: 'save-btn', 'aria-pressed': String(isSaved), title: isSaved ? t('点击取消收藏') : t('收藏这个词和原句'), onclick: () => toggleSave(word, ctx, saveBtn) },
+    h('span', { class: 'seal', 'aria-hidden': 'true' }, t('藏')), h('span', { class: 'lbl' }, isSaved ? t('已收藏') : t('收藏')));
   card.append(saveBtn, h('h2', { class: 'card-word' + (awaiting ? ' awaiting' : '') }, word));
   const sub = [data?.phonetic && `/${data.phonetic.replace(/^\/|\/$/g, '')}/`, data?.pos, data?.level].filter(Boolean).join(' · ');
   card.append(h('p', { class: 'card-sub' }, sub || ' '));
@@ -3388,29 +3451,30 @@ function renderCard({ word, ctx, data, loading, error, animate, reveal, reparse 
   const explain = h('div', { class: 'card-explain' });
   if (data) {
     body.append(explain);
-    explain.append(h('div', { class: 'card-sec' }, h('h3', {}, '释义'), h('p', {}, data.meaning || '—'),
+    explain.append(h('div', { class: 'card-sec' }, h('h3', {}, t('释义')), h('p', {}, data.meaning || '—'),
       data.senses?.length ? h('ul', {}, data.senses.slice(0, 3).map(s => h('li', {}, s))) : null));
-    explain.append(h('div', { class: 'card-sec' }, h('h3', {}, '所属领域'),
+    explain.append(h('div', { class: 'card-sec' }, h('h3', {}, t('所属领域')),
       data.domain?.field ? h('span', { class: 'field-tag' }, data.domain.field) : null, h('p', {}, data.domain?.explain || '—')));
-    explain.append(h('div', { class: 'card-sec' }, h('h3', {}, '本文作用'), h('p', {}, data.role || '—')));
+    explain.append(h('div', { class: 'card-sec' }, h('h3', {}, t('本文作用')), h('p', {}, data.role || '—')));
   } else if (loading) {
-    for (const t of ['释义', '所属领域', '本文作用']) body.append(h('div', { class: 'card-sec' }, h('h3', {}, t), h('div', { class: 'skeleton' }, h('i'), h('i'), h('i'))));
-    body.append(h('p', { class: 'status-line', id: 'card-status' }, h('span', { id: 'card-status-text' }, `正在结合上下文解析「${word}」…`),
-      h('button', { class: 'btn link', onclick: () => { state.cardCtl?.abort(); renderCard({ word, ctx, error: { msg: '已取消解析。', action: ['重新解析', () => lookup(word, ctx, { force: true })] } }); } }, '取消')));
+    for (const tv of [t('释义'), t('所属领域'), t('本文作用')]) body.append(h('div', { class: 'card-sec' }, h('h3', {}, tv), h('div', { class: 'skeleton' }, h('i'), h('i'), h('i'))));
+    body.append(h('p', { class: 'status-line', id: 'card-status' }, h('span', { id: 'card-status-text' }, t('正在结合上下文解析「{0}」…', word)),
+      h('button', { class: 'btn link', onclick: () => { state.cardCtl?.abort(); renderCard({ word, ctx, error: { msg: t('已取消解析。'), action: [t('重新解析'), () => lookup(word, ctx, { force: true })] } }); } }, t('取消'))));
   }
   if (error) body.append(renderIssue(error));
-  body.append(h('div', { class: 'card-sec' }, texElement('h3', {}, ctx.sectionTitle ? `原句出处 · ${ctx.sectionTitle}` : '原句出处'), quoteWithMark(ctx.sentence, word)));
-  if (data?.collocations?.length) body.append(h('div', { class: 'card-sec' }, h('h3', {}, '常见搭配'), h('p', { style: 'font-family:var(--font-serif);font-size:15px' }, data.collocations.join(' · '))));
+  body.append(h('div', { class: 'card-sec' }, texElement('h3', {}, ctx.sectionTitle ? t('原句出处 · {0}', ctx.sectionTitle) : t('原句出处')), quoteWithMark(ctx.sentence, word)));
+  if (data?.collocations?.length) body.append(h('div', { class: 'card-sec' }, h('h3', {}, t('常见搭配')), h('p', { style: 'font-family:var(--font-serif);font-size:15px' }, data.collocations.join(' · '))));
   card.append(body);
 
   const foot = h('div', { class: 'card-foot' });
-  if (data?.reusedFromPaper) foot.append(h('p', { class: 'hint word-reused' }, '已复用本文查词记录（未消耗 token）'));
-  if (reparse) foot.append(h('button', { class: 'btn ghost sm', onclick: reparse }, data?.reusedFromPaper ? '结合本句重查' : '重新解析'));
+  if (otherLang(data)) card.insertBefore(langBadge(data, reparse), body);
+  else if (data?.reusedFromPaper) foot.append(h('p', { class: 'hint word-reused' }, t('已复用本文查词记录（未消耗 token）')));
+  if (reparse) foot.append(h('button', { class: 'btn ghost sm', onclick: reparse }, data?.reusedFromPaper ? t('结合本句重查') : t('重新解析')));
   if (data) {
     const copy = h('button', { class: 'btn ghost sm', onclick: async () => {
-      const txt = `${word} ${sub}\n释义：${data.meaning}\n所属领域：${data.domain?.field || ''} — ${data.domain?.explain || ''}\n本文作用：${data.role}\n原句：${ctx.sentence}`;
-      try { await navigator.clipboard.writeText(txt); copy.textContent = '已复制'; setTimeout(() => copy.textContent = '复制词卡', 1500); } catch { toast('复制失败，浏览器没有给剪贴板权限。'); }
-    } }, '复制词卡');
+      const txt = t('{0} {1}\n释义：{2}\n所属领域：{3} — {4}\n本文作用：{5}\n原句：{6}', word, sub, data.meaning, data.domain?.field || '', data.domain?.explain || '', data.role, ctx.sentence);
+      try { await navigator.clipboard.writeText(txt); copy.textContent = t('已复制'); setTimeout(() => copy.textContent = t('复制词卡'), 1500); } catch { toast(t('复制失败，浏览器没有给剪贴板权限。')); }
+    } }, t('复制词卡'));
     foot.append(copy);
     if (data._model) foot.append(h('span', { class: 'meta' }, data._model));
   }
@@ -3425,14 +3489,14 @@ async function toggleSave(word, ctx, btn) {
     const old = state.vocab.get(key);
     await store.deleteWord(key);
     await refreshVocab();
-    btn.setAttribute('aria-pressed', 'false'); $('.lbl', btn).textContent = '收藏'; btn.title = '收藏这个词和原句';
-    toast(`已将「${word}」移出收藏词`, { label: '撤销', run: async () => { await store.updateWord(old); await refreshVocab(); if (state.current?.word === word) { btn.setAttribute('aria-pressed', 'true'); $('.lbl', btn).textContent = '已收藏'; } } });
+    btn.setAttribute('aria-pressed', 'false'); $('.lbl', btn).textContent = t('收藏'); btn.title = t('收藏这个词和原句');
+    toast(t('已将「{0}」移出收藏词', word), { label: t('撤销'), run: async () => { await store.updateWord(old); await refreshVocab(); if (state.current?.word === word) { btn.setAttribute('aria-pressed', 'true'); $('.lbl', btn).textContent = t('已收藏'); } } });
     return;
   }
   const data = state.current?.word === word ? state.current.data : null;
   await store.saveWord({ ...dataToEntry(word, ctx, data), word: key, srs: srs.newCard(), createdAt: Date.now() });
   await refreshVocab();
-  btn.setAttribute('aria-pressed', 'true'); $('.lbl', btn).textContent = '已收藏'; btn.title = '点击取消收藏';
+  btn.setAttribute('aria-pressed', 'true'); $('.lbl', btn).textContent = t('已收藏'); btn.title = t('点击取消收藏');
   btn.classList.remove('stamping');
   void btn.offsetWidth;
   btn.classList.add('stamping');
@@ -3458,7 +3522,7 @@ function showSavedCard(entry, { animate, range } = {}) {
       const paper = entry.paperId && await store.getPaper(entry.paperId);
       if (state.current !== current) return;
       if (!paper) {
-        renderCard({ word, ctx, data, error: { msg: '书库中找不到所属论文。可以前往书库，重新导入原论文后再解析。', action: ['前往书库', openShelf] } });
+        renderCard({ word, ctx, data, error: { msg: t('书库中找不到所属论文。可以前往书库，重新导入原论文后再解析。'), action: [t('前往书库'), openShelf] } });
         return;
       }
       await openPaper(paper);
@@ -3467,11 +3531,11 @@ function showSavedCard(entry, { animate, range } = {}) {
   };
   if (data) renderCard({ word, ctx, data, animate, reparse });
   else if (!inSource) {
-    renderCard({ word, ctx, animate, error: { msg: '这个收藏词还没有释义。请打开所属论文，用原文语境解析。', action: ['打开所属论文', reparse] } });
+    renderCard({ word, ctx, animate, error: { msg: t('这个收藏词还没有释义。请打开所属论文，用原文语境解析。'), action: [t('打开所属论文'), reparse] } });
   } else if (llm.hasKey()) {
-    renderCard({ word, ctx, animate, error: { msg: '这个收藏词还没有释义。可以用原句解析词义。', action: ['解析词义', reparse] } });
+    renderCard({ word, ctx, animate, error: { msg: t('这个收藏词还没有释义。可以用原句解析词义。'), action: [t('解析词义'), reparse] } });
   } else {
-    renderCard({ word, ctx, animate, reparse, error: { msg: '这个收藏词还没有释义。请配置 API 后再解析。', action: ['打开 API 设置', openSettings] } });
+    renderCard({ word, ctx, animate, reparse, error: { msg: t('这个收藏词还没有释义。请配置 API 后再解析。'), action: [t('打开 API 设置'), openSettings] } });
   }
 }
 
@@ -3508,7 +3572,7 @@ function markSavedWords() {
 }
 
 // ---------- paper highlights ----------
-const highlightKinds = { metric: '关键数据', claim: '核心结论', source: '同源数据' };
+const highlightKinds = { metric: t('关键数据'), claim: t('核心结论'), source: t('同源数据') };
 const highlightNames = ['hl-metric', 'hl-claim', 'hl-s1', 'hl-s2', 'hl-s3', 'hl-s4', 'hl-dimmed'];
 const sourceMarks = ['①', '②', '③', '④', '⑤', '⑥'];
 const highlightState = {
@@ -3704,7 +3768,7 @@ function updateSpotlightToc() {
       }
       current?.remove();
       const marker = h('span', { class: 'toc-spot', dataset: highlightAttrs(entry),
-        'aria-label': '同一数据来源 ' + entry.id, hidden: true }, entry.mark);
+        'aria-label': t('同一数据来源 {0}', entry.id), hidden: true }, entry.mark);
       link.append(marker);
       showSurface(marker, true, { transform: 'none' });
     } else if (current) showSurface(current, false, { transform: 'none' });
@@ -3792,9 +3856,9 @@ const highlightPill = h('button', { type: 'button', class: 'an-pill', 'aria-expa
       showHighlightsTab();
       if (llm.hasKey()) void runHighlights();
     }
-  } }, '标重点');
+  } }, t('标重点'));
 const highlightFilter = h('div', { id: 'highlight-filter', class: 'an-filter', role: 'group',
-  'aria-label': '高亮筛选', hidden: true, inert: true });
+  'aria-label': t('高亮筛选'), hidden: true, inert: true });
 const highlightBanner = h('div', { class: 'an-spotlight', hidden: true, inert: true });
 const highlightTools = h('div', { class: 'an-tools' }, highlightPill, highlightFilter);
 $('#flow-zoom').append(highlightTools, highlightBanner);
@@ -3808,7 +3872,7 @@ function toggleHighlightFilter(open, { focus = false } = {}) {
 function updateHighlightControls() {
   const data = highlightData();
   const { enabled, entries, focus } = highlightState;
-  highlightPill.textContent = data ? (enabled.size ? '高亮 ▾' : '高亮已隐藏') : '标重点';
+  highlightPill.textContent = data ? (enabled.size ? t('高亮 ▾') : t('高亮已隐藏')) : t('标重点');
   const update = () => {
     if (focus && !enabled.has('source')) setHighlightFocus(null);
     else refreshHighlightRanges();
@@ -3821,7 +3885,7 @@ function updateHighlightControls() {
         update();
       } });
     const count = entries.filter(entry => entry.kind === kind).length;
-    return h('label', {}, input, label + ' (' + count + (kind === 'source' ? ' 组)' : ')'));
+    return h('label', {}, input, label + ' (' + count + (kind === 'source' ? t(' 组)') : ')'));
   });
   const focused = document.activeElement;
   const focusIndex = $$('input, button', highlightFilter).indexOf(focused);
@@ -3830,18 +3894,18 @@ function updateHighlightControls() {
       if (enabled.size) enabled.clear();
       else Object.keys(highlightKinds).forEach(kind => enabled.add(kind));
       update();
-    } }, enabled.size ? '全部隐藏' : '显示全部'),
+    } }, enabled.size ? t('全部隐藏') : t('显示全部')),
     h('button', { type: 'button', class: 'btn link', onclick: () => {
       toggleHighlightFilter(false);
       showHighlightsTab();
       void runHighlights(true);
-    } }, '重新分析'));
+    } }, t('重新分析')));
   if (focusIndex >= 0 && !highlightFilter.inert) $$('input, button', highlightFilter)[focusIndex]?.focus();
   const active = entries.find(entry => entry.id === focus);
   const signature = active && JSON.stringify([active.id, active.name, active.refs.length]);
   if (active && highlightBanner.dataset.entry !== signature) {
-    highlightBanner.replaceChildren(h('span', { role: 'status' }, '正在聚焦「' + active.name + '」· 共 ' + active.refs.length + ' 处'),
-      h('button', { type: 'button', class: 'btn link', onclick: () => { setHighlightFocus(null); highlightPill.focus(); } }, '退出聚焦'));
+    highlightBanner.replaceChildren(h('span', { role: 'status' }, t('正在聚焦「{0}」· 共 {1} 处', active.name, active.refs.length)),
+      h('button', { type: 'button', class: 'btn link', onclick: () => { setHighlightFocus(null); highlightPill.focus(); } }, t('退出聚焦')));
     highlightBanner.dataset.entry = signature;
   }
   if (!active) delete highlightBanner.dataset.entry;
@@ -3869,7 +3933,7 @@ async function runHighlights(force = false) {
   const timer = setInterval(() => {
     const label = $('#highlight-elapsed');
     const seconds = Math.floor((Date.now() - run.start) / 1000);
-    if (label && seconds >= 10) label.textContent = '已用时 ' + seconds + 's';
+    if (label && seconds >= 10) label.textContent = t('已用时 {0}s', seconds);
   }, 500);
   const timeoutSeconds = 60;
   const timeout = setTimeout(() => controller.abort('timeout'), timeoutSeconds * 1000);
@@ -3887,7 +3951,7 @@ async function runHighlights(force = false) {
     });
     if (!current()) return;
     if (!saved) {
-      highlightState.error = { msg: '分析期间论文排版已更新。请按当前版本重新分析。', action: ['重试', retry] };
+      highlightState.error = { msg: t('分析期间论文排版已更新。请按当前版本重新分析。'), action: [t('重试'), retry] };
       return;
     }
     paper.highlights = saved.highlights;
@@ -3897,7 +3961,7 @@ async function runHighlights(force = false) {
     updateSpotlightToc();
   } catch (error) {
     if (current() && (!controller.signal.aborted || controller.signal.reason === 'timeout')) {
-      highlightState.error = llmIssue(error, controller, retry, '无法完成论文分析。请检查网络和 API 设置后重试。', timeoutSeconds);
+      highlightState.error = llmIssue(error, controller, retry, t('无法完成论文分析。请检查网络和 API 设置后重试。'), timeoutSeconds);
     }
   } finally {
     clearInterval(timer);
@@ -3914,7 +3978,7 @@ function highlightCard(entry) {
   const isSource = entry.kind === 'source';
   const expanded = !isSource || focus === entry.id;
   const sections = new Set(entry.refs.map(ref => ref.sectionId)).size;
-  const label = isSource ? entry.mark + ' 同一数据来源 · 横跨 ' + sections + ' 节 / ' + entry.refs.length + ' 处' : highlightKinds[entry.kind];
+  const label = isSource ? t('{0} 同一数据来源 · 横跨 {1} 节 / {2} 处', entry.mark, sections, entry.refs.length) : highlightKinds[entry.kind];
   const jumps = entry.refs.map(ref => h('li', {},
     h('button', { type: 'button', class: 'btn link', onclick: () => jumpToHighlight(ref) }, '§ ' + ref.sectionTitle + ' →'),
     h('blockquote', {}, ref.quote), ref.role ? h('p', { class: 'hint' }, ref.role) : null));
@@ -3924,8 +3988,8 @@ function highlightCard(entry) {
       'aria-expanded': String(expanded), onclick: () => openHighlightEntry(entry) },
       h('span', { class: 'an-kind' }, label), h('span', {}, entry.name)))
       : [h('span', { class: 'an-kind' }, label), h('h3', {}, entry.name)]),
-    expanded && isSource ? h('section', {}, h('h4', {}, '为什么这几种方法都用它'), h('p', {}, entry.why || '未给出共用原因。')) : null,
-    expanded ? h('section', {}, isSource ? h('h4', {}, '文中出现位置') : null, h('ul', {}, jumps)) : null);
+    expanded && isSource ? h('section', {}, h('h4', {}, t('为什么这几种方法都用它')), h('p', {}, entry.why || t('未给出共用原因。'))) : null,
+    expanded ? h('section', {}, isSource ? h('h4', {}, t('文中出现位置')) : null, h('ul', {}, jumps)) : null);
 }
 
 function highlightNotes() {
@@ -3934,25 +3998,27 @@ function highlightNotes() {
   const { entries, run, error } = highlightState;
   const canRun = llm.hasKey();
   const analyze = (label, force) => h('button', { type: 'button', class: 'btn ghost',
-    onclick: canRun ? () => runHighlights(force) : openSettings }, canRun ? label : '先配置 API');
+    onclick: canRun ? () => runHighlights(force) : openSettings }, canRun ? label : t('先配置 API'));
   if (run) {
     const elapsed = Math.floor((Date.now() - run.start) / 1000);
     body.append(h('div', { class: 'pane-empty' }, h('p', { class: 'status-line', role: 'status' },
-      '正在通读全文，标注关键数据与同源线索…', h('span', { id: 'highlight-elapsed' }, elapsed >= 10 ? '已用时 ' + elapsed + 's' : ''),
-      h('button', { type: 'button', class: 'btn link', onclick: () => run.controller.abort('cancelled') }, '取消'))));
+      t('正在通读全文，标注关键数据与同源线索…'), h('span', { id: 'highlight-elapsed' }, elapsed >= 10 ? t('已用时 {0}s', elapsed) : ''),
+      h('button', { type: 'button', class: 'btn link', onclick: () => run.controller.abort('cancelled') }, t('取消')))));
   } else if (error) {
     body.append(renderIssue(error));
   } else if (!data) {
-    body.append(h('div', { class: 'pane-empty' }, h('h3', {}, '尚未标注重点'),
-      h('p', {}, '分析会高亮文中的关键数据与结论，并把引用同一数据集或样本的段落串在一起。'), analyze('分析这篇论文', false)));
+    body.append(h('div', { class: 'pane-empty' }, h('h3', {}, t('尚未标注重点')),
+      h('p', {}, t('分析会高亮文中的关键数据与结论，并把引用同一数据集或样本的段落串在一起。')), analyze(t('分析这篇论文'), false)));
   } else if (!entries.length) {
     const unmatched = data.dropped || data.metrics?.length || data.claims?.length || data.sources?.length;
     body.append(h('div', { class: 'pane-empty' }, h('p', {}, unmatched
-      ? '模型返回的引文无法在原文中精确定位，已忽略未核对条目。' : '这次分析未找到可标注的重点。'), analyze('重新分析', true)));
+      ? t('模型返回的引文无法在原文中精确定位，已忽略未核对条目。') : t('这次分析未找到可标注的重点。')), analyze(t('重新分析'), true)));
   } else {
     if (!entries.some(entry => entry.kind === 'source')) {
-      body.append(h('p', { class: 'hint' }, '未发现跨段落共用的同一数据来源。关键数据与结论仍已为你标出。'));
+      body.append(h('p', { class: 'hint' }, t('未发现跨段落共用的同一数据来源。关键数据与结论仍已为你标出。')));
     }
+    const badge = langBadge(data, () => runHighlights(true));
+    if (badge) body.append(badge);
     body.append(...entries.map(highlightCard));
   }
   return body;
@@ -3960,20 +4026,20 @@ function highlightNotes() {
 
 // ---------- notes (achievements & limitations) ----------
 function renderPanesEmpty() {
-  $('#pane-notes').replaceChildren(h('div', { class: 'pane-empty' }, h('h3', {}, '还没有打开论文'), h('p', {}, '导入论文后，这里会给出主要成就与局限的评注。'),
-    h('button', { class: 'btn ghost', onclick: openImport }, '导入论文')));
+  $('#pane-notes').replaceChildren(h('div', { class: 'pane-empty' }, h('h3', {}, t('还没有打开论文')), h('p', {}, t('导入论文后，这里会给出主要成就与局限的评注。')),
+    h('button', { class: 'btn ghost', onclick: openImport }, t('导入论文'))));
   renderCardEmpty();
   renderToc();
 }
 
 function notesHeader(p) {
   return h('div', { class: 'index-card plain' },
-    h('p', { class: 'label-caps' }, '论文评注'),
-    texElement('h2', { class: 'notes-title', style: 'margin-top:4px' }, p.title || '未命名论文'),
+    h('p', { class: 'label-caps' }, t('论文评注')),
+    texElement('h2', { class: 'notes-title', style: 'margin-top:4px' }, p.title || t('未命名论文')),
     h('div', { class: 'disc-row' }, discChips(p)),
     h('p', { class: 'hint', style: 'margin-top:8px' }, [
-      p.stats?.pages && `${p.stats.pages} 页`, p.stats?.words && `约 ${p.stats.words.toLocaleString()} 词`,
-      p.outline?.length && `${p.outline.length} 个章节`, p.references?.length && `${p.references.length} 条参考文献`,
+      p.stats?.pages && t('{0} 页', p.stats.pages), p.stats?.words && t('约 {0} 词', p.stats.words.toLocaleString()),
+      p.outline?.length && t('{0} 个章节', p.outline.length), p.references?.length && t('{0} 条参考文献', p.references.length),
     ].filter(Boolean).join(' · ')));
 }
 
@@ -3990,13 +4056,13 @@ function renderNotes(opts) {
     if (focus) $('#notes-mode [aria-selected="true"]')?.focus({ preventScroll: true });
     if (mode === 'highlights') drawSpotlightLine();
   };
-  const modes = h('div', { id: 'notes-mode', class: 'seg', role: 'tablist', 'aria-label': '论文评注',
+  const modes = h('div', { id: 'notes-mode', class: 'seg', role: 'tablist', 'aria-label': t('论文评注'),
     onkeydown: event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
       select(event.key === 'Home' || (event.key !== 'End' && !isOverview) ? 'overview' : 'highlights');
     },
-  }, [['overview', '概览'], ['highlights', '标重点']].map(([mode, name]) => h('button', {
+  }, [['overview', t('概览')], ['highlights', t('标重点')]].map(([mode, name]) => h('button', {
     type: 'button', role: 'tab', id: 'notes-tab-' + mode, dataset: { mode },
     'aria-selected': String(highlightState.tab === mode), 'aria-controls': 'notes-' + mode,
     tabindex: highlightState.tab === mode ? '0' : '-1', onclick: () => select(mode),
@@ -4006,31 +4072,33 @@ function renderNotes(opts) {
   const a = p.analysis;
   if (opts.loading) {
     wrap.append(h('div', { class: 'index-card' },
-      ...['主要成就', '局限与边界'].map(t => h('div', { class: 'card-sec' }, h('h3', {}, t), h('div', { class: 'skeleton' }, h('i'), h('i'), h('i')))),
-      h('p', { class: 'status-line', id: 'notes-status' }, '正在通读摘要与正文，提炼成就与局限…',
-        h('button', { class: 'btn link', onclick: () => state.noteCtl?.abort() }, '取消'))));
+      ...[t('主要成就'), t('局限与边界')].map(tv => h('div', { class: 'card-sec' }, h('h3', {}, tv), h('div', { class: 'skeleton' }, h('i'), h('i'), h('i')))),
+      h('p', { class: 'status-line', id: 'notes-status' }, t('正在通读摘要与正文，提炼成就与局限…'),
+        h('button', { class: 'btn link', onclick: () => state.noteCtl?.abort() }, t('取消')))));
   } else if (opts.error) {
     wrap.append(renderIssue(opts.error));
   } else if (!a) {
     const ok = llm.hasKey();
-    wrap.append(h('div', { class: 'pane-empty' }, h('h3', {}, '尚未生成论文评注'),
-      h('p', {}, '评注会提炼这篇论文的主要成就与方法局限，帮你快速把握阅读重点。'),
-      h('button', { class: 'btn ghost', onclick: ok ? runAnalysis : openSettings }, ok ? '生成评注' : '先配置 API')));
+    wrap.append(h('div', { class: 'pane-empty' }, h('h3', {}, t('尚未生成论文评注')),
+      h('p', {}, t('评注会提炼这篇论文的主要成就与方法局限，帮你快速把握阅读重点。')),
+      h('button', { class: 'btn ghost', onclick: ok ? runAnalysis : openSettings }, ok ? t('生成评注') : t('先配置 API'))));
   } else {
     const card = h('div', { class: 'index-card' + (opts.reveal ? ' card-enter' : '') });
     const body = h('div', { class: opts.reveal ? 'reveal' : '' });
+    const badge = langBadge(a, runAnalysis);
+    if (badge) body.append(badge);
     if (a.oneLine) body.append(h('p', { class: 'one-line' }, a.oneLine));
-    if (a.problem || a.method) body.append(h('div', { class: 'card-sec' }, h('h3', {}, '问题与方法'),
+    if (a.problem || a.method) body.append(h('div', { class: 'card-sec' }, h('h3', {}, t('问题与方法')),
       a.problem ? h('p', {}, a.problem) : null, a.method ? h('p', { style: 'margin-top:var(--space-2)' }, a.method) : null));
-    body.append(h('div', { class: 'card-sec' }, h('h3', {}, '主要成就'),
+    body.append(h('div', { class: 'card-sec' }, h('h3', {}, t('主要成就')),
       h('ol', { class: 'items ach' }, (a.achievements || []).map(x => h('li', {}, h('b', {}, x.title), h('span', {}, x.detail))))));
-    body.append(h('div', { class: 'card-sec' }, h('h3', {}, '局限与边界'),
+    body.append(h('div', { class: 'card-sec' }, h('h3', {}, t('局限与边界')),
       h('ol', { class: 'items lim' }, (a.limitations || []).map(x => h('li', {}, h('b', {}, x.title), h('span', {}, x.detail))))));
-    if (a.readingTips?.length) body.append(h('div', { class: 'card-sec' }, h('h3', {}, '阅读建议'), h('ul', {}, a.readingTips.map(t => h('li', {}, t)))));
+    if (a.readingTips?.length) body.append(h('div', { class: 'card-sec' }, h('h3', {}, t('阅读建议')), h('ul', {}, a.readingTips.map(tv => h('li', {}, tv)))));
     card.append(body);
     const m = p.analysisMeta || {};
-    card.append(h('div', { class: 'card-foot' }, h('button', { class: 'btn ghost sm', onclick: runAnalysis }, '重新生成'),
-      h('span', { class: 'meta' }, [m.model && `由 ${m.model} 生成`, m.sec && `耗时 ${m.sec}s`].filter(Boolean).join(' · '))));
+    card.append(h('div', { class: 'card-foot' }, h('button', { class: 'btn ghost sm', onclick: runAnalysis }, t('重新生成')),
+      h('span', { class: 'meta' }, [m.model && t('由 {0} 生成', m.model), m.sec && t('耗时 {0}s', m.sec)].filter(Boolean).join(' · '))));
     wrap.append(card);
   }
   const highlights = highlightNotes();
@@ -4058,7 +4126,7 @@ async function runAnalysis() {
   const timer = setInterval(() => {
     const seconds = Math.round((Date.now() - t0) / 1000);
     const label = $('#notes-status')?.firstChild;
-    if (label && seconds >= 10) label.textContent = `正在通读摘要与正文，提炼成就与局限… 已用时 ${seconds}s`;
+    if (label && seconds >= 10) label.textContent = t('正在通读摘要与正文，提炼成就与局限… 已用时 {0}s', seconds);
   }, 500);
   const timeout = startLlmTimeout(ctl);
   const isCurrent = () => state.paper === p && state.noteCtl === ctl;
@@ -4068,19 +4136,19 @@ async function runAnalysis() {
     if (!isCurrent()) return;
     p.analysis = a;
     p.analysisMeta = { model: llm.loadSettings().model, sec: Math.round((Date.now() - t0) / 1000) };
-    if (Array.isArray(a.disciplines) && a.disciplines.length) p.disciplinesLLM = a.disciplines.filter(d => d && d.zh).slice(0, 3);
+    if (Array.isArray(a.disciplines) && a.disciplines.length) p.disciplinesLLM = a.disciplines.filter(d => d && (d.zh || d.ja)).slice(0, 3);
     await updateReaderPaper(p.id, db, fresh => ({ ...fresh, analysis: a, analysisMeta: p.analysisMeta, disciplinesLLM: p.disciplinesLLM }));
     if (!isCurrent() || ctl.signal.aborted) return;
     renderNotes({ reveal: true });
     $('#flow-disc')?.replaceChildren(...discChips(p));
     renderToc();
-    toast('论文评注已生成');
+    toast(t('论文评注已生成'));
   } catch (error) {
     if (!isCurrent()) return;
     if (ctl.signal.aborted && ctl.signal.reason !== 'timeout') {
-      renderNotes({ error: { msg: '已取消生成评注。', action: ['生成评注', runAnalysis] } });
+      renderNotes({ error: { msg: t('已取消生成评注。'), action: [t('生成评注'), runAnalysis] } });
     } else {
-      renderNotes({ error: llmIssue(error, ctl, runAnalysis, '无法生成评注。请检查网络和 API 设置后重试。') });
+      renderNotes({ error: llmIssue(error, ctl, runAnalysis, t('无法生成评注。请检查网络和 API 设置后重试。')) });
     }
   } finally { clearInterval(timer); clearTimeout(timeout); }
 }
@@ -4088,22 +4156,22 @@ async function runAnalysis() {
 // ---------- vocabulary pane ----------
 function statusOf(e) {
   const c = e.srs || srs.newCard(0);
-  if (srs.isDue(c)) return { t: '待复习', due: true };
+  if (srs.isDue(c)) return { t: t('待复习'), due: true };
   const days = Math.ceil((c.due - Date.now()) / 86400000);
-  if (c.interval >= 30) return { t: '已掌握' };
-  return { t: days <= 1 ? '明天' : `${days} 天后` };
+  if (c.interval >= 30) return { t: t('已掌握') };
+  return { t: days <= 1 ? t('明天') : t('{0} 天后', days) };
 }
 
 function renderVocab() {
   const pane = $('#pane-vocab');
-  const restoreSearchFocus = document.activeElement?.getAttribute('aria-label') === '搜索收藏词';
+  const restoreSearchFocus = document.activeElement?.getAttribute('aria-label') === t('搜索收藏词');
   const all = [...state.vocab.values()];
   const mine = state.paper ? all.filter(w => w.paperId === state.paper.id) : [];
   if (!all.length) {
-    pane.replaceChildren(h('div', { class: 'pane-empty' }, h('h3', {}, '还没有收藏的词'),
-      h('p', {}, '读论文时框选生词，在词卡右上角点「收藏」，它会连同原句一起存到这里。'),
-      state.paper ? h('button', { class: 'btn ghost', onclick: () => { switchTab('card'); $('#reader').focus(); } }, '返回论文')
-        : h('button', { class: 'btn ghost', onclick: openImport }, '导入论文')));
+    pane.replaceChildren(h('div', { class: 'pane-empty' }, h('h3', {}, t('还没有收藏的词')),
+      h('p', {}, t('读论文时框选生词，在词卡右上角点「收藏」，它会连同原句一起存到这里。')),
+      state.paper ? h('button', { class: 'btn ghost', onclick: () => { switchTab('card'); $('#reader').focus(); } }, t('返回论文'))
+        : h('button', { class: 'btn ghost', onclick: openImport }, t('导入论文'))));
     return;
   }
   const filterButton = (filter, label) => h('button', { role: 'tab', dataset: { vocabFilter: filter }, onclick: () => {
@@ -4111,20 +4179,20 @@ function renderVocab() {
     renderVocab();
   } }, label);
   const existingTools = $('.vocab-tools', pane);
-  const seg = existingTools?.querySelector('.seg') || h('div', { class: 'seg', role: 'tablist', 'aria-label': '收藏词范围' },
-    filterButton('all', '全部'), filterButton('mine', '本文'));
+  const seg = existingTools?.querySelector('.seg') || h('div', { class: 'seg', role: 'tablist', 'aria-label': t('收藏词范围') },
+    filterButton('all', t('全部')), filterButton('mine', t('本文')));
   const [allButton, mineButton] = $$('button', seg);
-  allButton.textContent = `全部 ${all.length}`;
-  mineButton.textContent = `本文 ${mine.length}`;
+  allButton.textContent = t('全部 {0}', all.length);
+  mineButton.textContent = t('本文 {0}', mine.length);
   mineButton.disabled = !state.paper;
   for (const button of [allButton, mineButton]) button.setAttribute('aria-selected', String(button.dataset.vocabFilter === state.vocabFilter));
-  const search = h('input', { class: 'input', placeholder: '搜单词、释义或学科…', value: state.vocabQuery, 'aria-label': '搜索收藏词' });
+  const search = h('input', { class: 'input', placeholder: t('搜单词、释义或学科…'), value: state.vocabQuery, 'aria-label': t('搜索收藏词') });
   search.addEventListener('input', () => { state.vocabQuery = search.value; renderList(); });
   const ul = h('ul', { class: 'vocab-list' });
   const oldSearch = existingTools?.querySelector('input');
   const foot = h('div', { class: 'card-foot', style: 'border:0' },
-    h('button', { class: 'btn ghost sm', onclick: openReview }, '开始复习'),
-    h('button', { class: 'btn ghost sm', onclick: exportVocab }, '导出 CSV'));
+    h('button', { class: 'btn ghost sm', onclick: openReview }, t('开始复习')),
+    h('button', { class: 'btn ghost sm', onclick: exportVocab }, t('导出 CSV')));
   function renderList() {
     const q2 = state.vocabQuery.toLowerCase();
     const items = (state.vocabFilter === 'mine' ? mine : all).filter(w => !q2 || [w.word, w.meaning, w.domain, w.discipline].some(x => (x || '').toLowerCase().includes(q2)));
@@ -4133,20 +4201,20 @@ function renderVocab() {
       return h('li', { class: 'vocab-item', tabindex: '0', onclick: () => showSavedCard(w), onkeydown: e => { if (e.target === e.currentTarget && e.key === 'Enter') showSavedCard(w); } },
         h('span', { class: 'w' }, w.display || w.word),
         h('span', { class: 'st' + (st.due ? ' due' : '') }, st.t),
-        h('button', { class: 'btn ghost sm del', title: '移出收藏词', onclick: async ev => {
+        h('button', { class: 'btn ghost sm del', title: t('移出收藏词'), onclick: async ev => {
           ev.stopPropagation();
           await store.deleteWord(w.word); await refreshVocab();
-          toast(`已将「${w.display || w.word}」移出收藏词`, { label: '撤销', run: async () => { await store.updateWord(w); await refreshVocab(); } });
-        } }, '移出'),
-        h('span', { class: 'm' }, [w.meaning || '（未解析）', w.domain].filter(Boolean).join(' · ')));
+          toast(t('已将「{0}」移出收藏词', w.display || w.word), { label: t('撤销'), run: async () => { await store.updateWord(w); await refreshVocab(); } });
+        } }, t('移出')),
+        h('span', { class: 'm' }, [w.meaning || t('（未解析）'), w.domain].filter(Boolean).join(' · ')));
     }));
     if (!items.length) ul.append(h('li', { class: 'pane-empty' },
-      h('p', { class: 'hint' }, '没有匹配的词。可以清空筛选，查看全部收藏词。'),
+      h('p', { class: 'hint' }, t('没有匹配的词。可以清空筛选，查看全部收藏词。')),
       h('button', { class: 'btn ghost sm', onclick: () => {
         state.vocabFilter = 'all'; state.vocabQuery = '';
         renderVocab();
         $('#pane-vocab input').focus();
-      } }, '清空筛选')));
+      } }, t('清空筛选'))));
   }
   renderList();
   if (existingTools) {
@@ -4172,7 +4240,7 @@ function exportVocab() {
 // ---------- folders ----------
 // Folder names live on each paper (paper.folders, synced with the library). The list of names is
 // the union of those plus empty folders kept per account in localStorage.
-const RESERVED_FOLDERS = ['全部', '未归档'];
+const RESERVED_FOLDERS = [t('全部'), t('未归档')];
 const foldersKey = () => 'marginalia.folders.' + rawStore.currentDatabase();
 function folderList() {
   let saved = [];
@@ -4182,10 +4250,10 @@ function folderList() {
 }
 function saveFolderList(list, { stamp = true } = {}) { localStorage.setItem(foldersKey(), JSON.stringify([...new Set(list)])); if (stamp) touchAccountSettings('folders'); }
 function folderNameError(name, { except = null } = {}) {
-  if (!name) return '请输入文件夹名称。';
-  if (name.length > 24) return '文件夹名称最多 24 个字。';
-  if (RESERVED_FOLDERS.includes(name)) return `「${name}」为系统筛选名称，请使用其他名称。`;
-  if (name !== except && folderList().includes(name)) return `已经存在名为「${name}」的文件夹，请换一个名称。`;
+  if (!name) return t('请输入文件夹名称。');
+  if (name.length > 24) return t('文件夹名称最多 24 个字。');
+  if (RESERVED_FOLDERS.includes(name)) return t('「{0}」为系统筛选名称，请使用其他名称。', name);
+  if (name !== except && folderList().includes(name)) return t('已经存在名为「{0}」的文件夹，请换一个名称。', name);
   return '';
 }
 function addFolder(name) { saveFolderList([...folderList(), name]); }
@@ -4205,8 +4273,8 @@ async function removeFolder(name) {
 }
 
 // Inline "new folder" row: input + 创建 + 取消, Enter submits, Esc cancels.
-function newFolderRow({ placeholder = '输入文件夹名称，如 精读、多模态', submit = '创建', onDone, onCancel, autofocus = true }) {
-  const input = h('input', { class: 'input', placeholder, maxlength: '24', 'aria-label': '文件夹名称' });
+function newFolderRow({ placeholder = t('输入文件夹名称，如 精读、多模态'), submit = t('创建'), onDone, onCancel, autofocus = true }) {
+  const input = h('input', { class: 'input', placeholder, maxlength: '24', 'aria-label': t('文件夹名称') });
   const msg = h('p', { class: 'form-msg bad', role: 'status' });
   const go = () => {
     const name = input.value.trim();
@@ -4221,7 +4289,7 @@ function newFolderRow({ placeholder = '输入文件夹名称，如 精读、多�
   });
   const row = h('div', { class: 'folder-new' }, h('div', { class: 'input-row' }, input,
     h('button', { type: 'button', class: 'btn ghost sm', onclick: go }, submit),
-    onCancel ? h('button', { type: 'button', class: 'btn link', onclick: onCancel }, '取消') : null), msg);
+    onCancel ? h('button', { type: 'button', class: 'btn link', onclick: onCancel }, t('取消')) : null), msg);
   if (autofocus) setTimeout(() => input.focus(), 0);
   return row;
 }
@@ -4253,7 +4321,7 @@ function closeFolderPopover({ immediate = false } = {}) {
 function folderPopover(anchor, selected, { onChange, confirmLabel = null, onConfirm = null, onClose = null } = {}) {
   closeFolderPopover({ immediate: true });
   const chosen = new Set(selected);
-  const pop = h('div', { class: 'folder-pop', role: 'dialog', 'aria-label': '所属文件夹' });
+  const pop = h('div', { class: 'folder-pop', role: 'dialog', 'aria-label': t('所属文件夹') });
   const paint = () => {
     const names = folderList();
     const list = names.length
@@ -4262,19 +4330,19 @@ function folderPopover(anchor, selected, { onChange, confirmLabel = null, onConf
             e.target.checked ? chosen.add(name) : chosen.delete(name);
             if (!onConfirm) onChange?.([...chosen]);
           } }), h('span', {}, name))))
-      : h('p', { class: 'hint' }, '还没有自定义文件夹，在下方新建一个即可开始整理。');
-    const add = newFolderRow({ placeholder: '新建文件夹并放入…', submit: '新建', autofocus: !names.length, onDone: name => {
+      : h('p', { class: 'hint' }, t('还没有自定义文件夹，在下方新建一个即可开始整理。'));
+    const add = newFolderRow({ placeholder: t('新建文件夹并放入…'), submit: t('新建'), autofocus: !names.length, onDone: name => {
       chosen.add(name);
       if (!onConfirm) onChange?.([...chosen]);
       paint();
     } });
     pop.replaceChildren(
-      h('p', { class: 'label-caps' }, '所属文件夹'),
-      h('p', { class: 'hint' }, '一篇论文可同时放入多个文件夹'),
+      h('p', { class: 'label-caps' }, t('所属文件夹')),
+      h('p', { class: 'hint' }, t('一篇论文可同时放入多个文件夹')),
       list, add,
       h('div', { class: 'row end' },
-        onConfirm ? h('button', { type: 'button', class: 'btn primary sm', onclick: () => { closeFolderPopover(); onConfirm([...chosen]); } }, confirmLabel || '完成')
-          : h('button', { type: 'button', class: 'btn ghost sm', onclick: closeFolderPopover }, '完成')));
+        onConfirm ? h('button', { type: 'button', class: 'btn primary sm', onclick: () => { closeFolderPopover(); onConfirm([...chosen]); } }, confirmLabel || t('完成'))
+          : h('button', { type: 'button', class: 'btn ghost sm', onclick: closeFolderPopover }, t('完成'))));
   };
   paint();
   // Inside a modal dialog the popover must live in the dialog's top layer.
@@ -4316,8 +4384,8 @@ function renderImportFolders() {
   const add = h('button', { type: 'button', class: 'btn link', onclick: () => {
     box.append(newFolderRow({ onDone: name => { state.importFolders = [...chosen, name]; renderImportFolders(); }, onCancel: renderImportFolders }));
     add.hidden = true;
-  } }, '+ 新建');
-  box.replaceChildren(h('span', { class: 'label' }, '放入文件夹（可多选，不选则进入未归档）'), h('div', { class: 'chips' }, chips, add));
+  } }, t('+ 新建'));
+  box.replaceChildren(h('span', { class: 'label' }, t('放入文件夹（可多选，不选则进入未归档）')), h('div', { class: 'chips' }, chips, add));
 }
 
 // ---------- shelf with folders ----------
@@ -4335,18 +4403,18 @@ function paintShelf({ creating = false, renaming = false, transition = false, fo
   const limit = state.showAllFolders ? names.length : 7;
   const shownFolders = names.slice(0, limit);
   if (names.includes(filter) && !shownFolders.includes(filter)) shownFolders.push(filter);
-  const tabs = h('div', { class: 'folder-tabs', role: 'toolbar', 'aria-label': '按文件夹筛选' },
-    tab('all', '全部', list.length), tab('unfiled', '未归档', unfiled),
+  const tabs = h('div', { class: 'folder-tabs', role: 'toolbar', 'aria-label': t('按文件夹筛选') },
+    tab('all', t('全部'), list.length), tab('unfiled', t('未归档'), unfiled),
     names.length ? h('span', { class: 'sep', 'aria-hidden': 'true' }) : null,
     shownFolders.map(n => tab(n, n, count(n))),
     names.length > 7 ? h('button', { type: 'button', class: 'btn link', onclick: () => { state.showAllFolders = !state.showAllFolders; paintShelf(); } },
-      state.showAllFolders ? '收起文件夹' : `展开全部文件夹（+${names.length - 7}）`) : null);
-  tabs.append(h('button', { type: 'button', class: 'btn ghost sm', onclick: () => paintShelf({ creating: true }) }, '+ 新建文件夹'));
+      state.showAllFolders ? t('收起文件夹') : t('展开全部文件夹（+{0}）', names.length - 7)) : null);
+  tabs.append(h('button', { type: 'button', class: 'btn ghost sm', onclick: () => paintShelf({ creating: true }) }, t('+ 新建文件夹')));
   const parts = [];
-  if (creating) parts.push(newFolderRow({ onDone: name => { state.shelfFilter = name; paintShelf({ transition: true, focusFilter: true }); toast(`已新建文件夹「${name}」`); }, onCancel: () => paintShelf() }));
+  if (creating) parts.push(newFolderRow({ onDone: name => { state.shelfFilter = name; paintShelf({ transition: true, focusFilter: true }); toast(t('已新建文件夹「{0}」', name)); }, onCancel: () => paintShelf() }));
   const custom = filter !== 'all' && filter !== 'unfiled';
   if (custom && renaming) {
-    const input = h('input', { class: 'input', value: filter, maxlength: '24', 'aria-label': '新的文件夹名称' });
+    const input = h('input', { class: 'input', value: filter, maxlength: '24', 'aria-label': t('新的文件夹名称') });
     const msg = h('p', { class: 'form-msg bad', role: 'status' });
     const save = async () => {
       const to = input.value.trim();
@@ -4356,31 +4424,31 @@ function paintShelf({ creating = false, renaming = false, transition = false, fo
       await renameFolder(filter, to);
       state.shelfFilter = to;
       paintShelf({ transition: true, focusFilter: true });
-      toast(`已将文件夹重命名为「${to}」`);
+      toast(t('已将文件夹重命名为「{0}」', to));
     };
     input.addEventListener('keydown', e => {
       if (e.key === 'Enter') { e.preventDefault(); save(); }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); paintShelf(); }
     });
     parts.push(h('div', { class: 'folder-bar' }, h('div', { class: 'input-row' }, input,
-      h('button', { type: 'button', class: 'btn ghost sm', onclick: save }, '保存'),
-      h('button', { type: 'button', class: 'btn link', onclick: () => paintShelf() }, '取消')), msg));
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: save }, t('保存')),
+      h('button', { type: 'button', class: 'btn link', onclick: () => paintShelf() }, t('取消'))), msg));
     setTimeout(() => { input.focus(); input.select(); }, 0);
   } else if (custom) {
     const n = count(filter);
-    parts.push(h('div', { class: 'folder-bar' }, h('span', {}, `${filter} · ${n} 篇`), h('span', { class: 'spacer' }),
-      h('button', { type: 'button', class: 'btn link', onclick: () => paintShelf({ renaming: true }) }, '重命名'),
+    parts.push(h('div', { class: 'folder-bar' }, h('span', {}, t('{0} · {1} 篇', filter, n)), h('span', { class: 'spacer' }),
+      h('button', { type: 'button', class: 'btn link', onclick: () => paintShelf({ renaming: true }) }, t('重命名')),
       h('button', { type: 'button', class: 'btn link danger', onclick: async () => {
-        const ok = await confirmDlg(`删除文件夹「${filter}」？`,
-          n ? `里面的 ${n} 篇论文不会被删除，仍保留在书架中；未归入其他文件夹的论文会回到「未归档」。` : '这个文件夹里目前没有论文，删除后无法恢复。',
-          '删除文件夹', '取消');
+        const ok = await confirmDlg(t('删除文件夹「{0}」？', filter),
+          n ? t('里面的 {0} 篇论文不会被删除，仍保留在书架中；未归入其他文件夹的论文会回到「未归档」。', n) : t('这个文件夹里目前没有论文，删除后无法恢复。'),
+          t('删除文件夹'), t('取消'));
         if (!ok) return;
         const name = filter;
         await removeFolder(name);
         state.shelfFilter = 'all';
         paintShelf({ transition: true, focusFilter: true });
-        toast(`已删除文件夹「${name}」，论文均已保留在书架中`);
-      } }, '删除文件夹')));
+        toast(t('已删除文件夹「{0}」，论文均已保留在书架中', name));
+      } }, t('删除文件夹'))));
   }
   const previous = document.activeElement;
   box.replaceChildren(tabs);
@@ -4398,9 +4466,9 @@ const shelf = {
 };
 const shelfGap = 4;
 const shelfInset = 34;
-const paperDiscipline = p => (p.disciplinesLLM?.[0] || p.disciplines?.[0])?.zh || '未分类';
+const paperDiscipline = p => discLabel(p.disciplinesLLM?.[0] || p.disciplines?.[0]) || t('未分类');
 const paperProgress = p => Math.max(0, Math.min(1, Number(p.progress) || 0));
-const readPercent = p => `已读 ${Math.round(paperProgress(p) * 100)}%`;
+const readPercent = p => t('已读 {0}%', Math.round(paperProgress(p) * 100));
 const authorLine = p => Array.isArray(p.authors) ? p.authors.map(a => a?.name || a).join(', ') : p.authors;
 
 function openShelf() {
@@ -4455,13 +4523,13 @@ function bindBookshelf() {
 
 function makeSpine(paper, metrics) {
   const progress = paperProgress(paper);
-  const title = plainTex(paper.title) || '未命名论文';
+  const title = plainTex(paper.title) || t('未命名论文');
   const foot = spineFoot(paper, metrics.width);
   let pressTimer;
   let previewed = false;
   const button = h('button', {
     type: 'button', class: 'book', role: 'gridcell', tabindex: '-1', dataset: { id: paper.id, band: metrics.band },
-    'aria-label': [title, paper.stub ? '正文待同步' : null, progress ? readPercent(paper) : null].filter(Boolean).join(' · '),
+    'aria-label': [title, paper.stub ? t('正文待同步') : null, progress ? readPercent(paper) : null].filter(Boolean).join(' · '),
     'aria-keyshortcuts': 'Enter Space F Delete', 'aria-controls': 'bookplate',
     onfocus: () => {
       setShelfFocus(button);
@@ -4631,18 +4699,18 @@ function shelfLayer(cells, plaque = null, label = null) {
 function emptyShelf(filter) {
   if (!state.shelf.length) {
     return [shelfLayer(h('div', { class: 'shelf-empty-content', role: 'gridcell' },
-      h('span', { class: 'ghost-book', 'aria-hidden': 'true' }, '待上架'),
-      h('div', { class: 'shelf-empty-copy' }, h('h3', {}, '书架还空着'), h('p', {}, '导入的论文会立在这里。'),
-        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: openImport }, '导入第一篇论文'),
-          h('button', { class: 'btn ghost', onclick: () => openSearch() }, '去找论文'))))),
+      h('span', { class: 'ghost-book', 'aria-hidden': 'true' }, t('待上架')),
+      h('div', { class: 'shelf-empty-copy' }, h('h3', {}, t('书架还空着')), h('p', {}, t('导入的论文会立在这里。')),
+        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: openImport }, t('导入第一篇论文')),
+          h('button', { class: 'btn ghost', onclick: () => openSearch() }, t('去找论文')))))),
       shelfLayer(h('span', { role: 'gridcell', 'aria-hidden': 'true' }))];
   }
   const unfiled = filter === 'unfiled';
   return [shelfLayer(h('div', { class: 'shelf-empty-content', role: 'gridcell' },
     h('div', { class: 'shelf-empty-copy' },
-      h('h3', {}, unfiled ? '所有论文都已归入文件夹' : `「${filter}」里还没有论文`),
-      h('p', {}, unfiled ? '你可以切回「全部」浏览书架，或点开各个文件夹查看。' : '在「全部」里打开论文的藏书签，点「文件夹」即可把它放进这里。'),
-      h('button', { class: 'btn ghost', onclick: () => { state.shelfFilter = 'all'; paintShelf({ transition: true, focusFilter: true }); } }, '查看全部论文'))))];
+      h('h3', {}, unfiled ? t('所有论文都已归入文件夹') : t('「{0}」里还没有论文', filter)),
+      h('p', {}, unfiled ? t('你可以切回「全部」浏览书架，或点开各个文件夹查看。') : t('在「全部」里打开论文的藏书签，点「文件夹」即可把它放进这里。')),
+      h('button', { class: 'btn ghost', onclick: () => { state.shelfFilter = 'all'; paintShelf({ transition: true, focusFilter: true }); } }, t('查看全部论文')))))];
 }
 
 function paintShelfRows({ transition = false, initial = false } = {}) {
@@ -4680,7 +4748,7 @@ function paintShelfRows({ transition = false, initial = false } = {}) {
       });
       shelf.rows.push(row);
       layers.push(shelfLayer(row.map(item => item.el), plaques && i === 0 ? shelfLabel(group) : null,
-        plaques && i === 0 ? `${group.roman}. ${group.label}，${group.papers.length} 篇` : null));
+        plaques && i === 0 ? t('{0}. {1}，{2} 篇', group.roman, group.label, group.papers.length) : null));
     });
   }
   for (const animation of $('.ghost-book', grid)?.getAnimations() || []) animation.cancel();
@@ -4724,7 +4792,7 @@ function filterShelf({ animated = true } = {}) {
     motion(book, [{ opacity: Number(before.opacity), transform }, { opacity, transform: 'none' }],
       { duration: muted ? 110 : 260, easing: revealEase, fromCurrent: false });
   }
-  $('#shelf-match-status').textContent = query ? (hits.size ? `${hits.size} 本匹配` : '找不到匹配的书脊') : '';
+  $('#shelf-match-status').textContent = query ? (hits.size ? t('{0} 本匹配', hits.size) : t('找不到匹配的书脊')) : '';
 }
 
 function liftSpine(book, lift) {
@@ -4807,19 +4875,19 @@ function showBookplate(paper, book, immediate = false) {
 function paintBookplate(paper, book) {
   const progress = paperProgress(paper);
   const words = [...state.vocab.values()].filter(word => word.paperId === paper.id).length;
-  const meta = [paperDiscipline(paper), sourceLabel(paper), paper.stats?.pages ? `${paper.stats.pages} 页` : '页数未知'];
-  const title = paper.title || '未命名论文';
+  const meta = [paperDiscipline(paper), sourceLabel(paper), paper.stats?.pages ? t('{0} 页', paper.stats.pages) : t('页数未知')];
+  const title = paper.title || t('未命名论文');
   $('#bookplate').replaceChildren(h('div', { class: 'bookplate-body' },
     texElement('h3', {}, title), authorLine(paper) ? h('p', { class: 'bookplate-author' }, authorLine(paper)) : null,
     h('p', { id: 'bookplate-summary' }, meta.join(' · ')),
     h('div', { class: 'bookplate-progress' }, h('span', { class: 'bookplate-track', 'aria-hidden': 'true' },
       h('span', { style: `--read-progress: ${progress}` })), number(readPercent(paper))),
-    h('p', {}, `收藏 ${words} 词`),
+    h('p', {}, t('收藏 {0} 词', words)),
     paper.folders?.length ? h('div', { class: 'bookplate-tags' }, paper.folders.map(name => h('span', { class: 'chip sm' }, name))) : null,
     h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'btn primary sm', onclick: () => openBook(paper, book) }, '打开'),
-      h('button', { type: 'button', class: 'btn ghost sm bookplate-folder', onclick: () => editBookFolders(paper, book) }, '文件夹'),
-      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => removeBook(paper) }, '移除'))));
+      h('button', { type: 'button', class: 'btn primary sm', onclick: () => openBook(paper, book) }, t('打开')),
+      h('button', { type: 'button', class: 'btn ghost sm bookplate-folder', onclick: () => editBookFolders(paper, book) }, t('文件夹')),
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => removeBook(paper) }, t('移除')))));
 }
 
 function editBookFolders(paper, book) {
@@ -4833,7 +4901,7 @@ function editBookFolders(paper, book) {
         await store.setPaperFolders(paper.id, list);
         paper.folders = list;
         await refreshShelfCount({ repaint: false });
-      }).catch(error => { console.error(error); toast('更新所属文件夹失败，请重试。'); });
+      }).catch(error => { console.error(error); toast(t('更新所属文件夹失败，请重试。')); });
     },
     onClose: async () => {
       await updates;
@@ -4850,7 +4918,7 @@ function editBookFolders(paper, book) {
 async function removeBook(paper) {
   if (!paper) return;
   const words = [...state.vocab.values()].filter(w => w.paperId === paper.id).length;
-  const ok = await confirmDlg(`从书架移除《${shortTitle(paper.title)}》？`, `正文缓存与论文评注会被删除；你从这篇论文收藏的 ${words} 个词会保留在「收藏词」里。`, '移除论文', '保留');
+  const ok = await confirmDlg(t('从书架移除《{0}》？', shortTitle(paper.title)), t('正文缓存与论文评注会被删除；你从这篇论文收藏的 {0} 个词会保留在「收藏词」里。', words), t('移除论文'), t('保留'));
   if (!ok) return;
   closeBookplate({ immediate: true });
   if (state.paper?.id === paper.id) { state.cardCtl?.abort(); state.noteCtl?.abort(); }
@@ -4861,17 +4929,17 @@ async function removeBook(paper) {
   if (shelf.currentId === paper.id) shelf.currentId = null;
   await refreshShelfCount();
   restoreShelfFocus(shelf.buttons.get(shelf.focusId) || $('#bookshelf-title'));
-  toast(`已从书架移除《${shortTitle(paper.title)}》`);
+  toast(t('已从书架移除《{0}》', shortTitle(paper.title)));
 }
 
 // ---------- 找论文 (search) ----------
 const srch = { mode: 'keyword', q: '', entity: null, sort: 'relevance', page: 1, results: [], total: 0, notice: null, loading: false, ctl: null, error: null, searched: false };
 const SEARCH_PLACEHOLDER = {
-  keyword: '输入论文标题、术语或研究主题，例如 attention mechanism',
-  institution: '输入大学、企业或研究所英文名，例如 Stanford、DeepMind',
-  author: '输入教授或研究者英文名，例如 Kaiming He',
+  keyword: t('输入论文标题、术语或研究主题，例如 attention mechanism'),
+  institution: t('输入大学、企业或研究所英文名，例如 Stanford、DeepMind'),
+  author: t('输入教授或研究者英文名，例如 Kaiming He'),
 };
-const KIND_LABEL = { university: '高校', company: '企业', institute: '研究所', other: '机构' };
+const KIND_LABEL = { university: t('高校'), company: t('企业'), institute: t('研究所'), other: t('机构') };
 
 function openSearch(restore = null) {
   ++pageIntent;
@@ -4882,7 +4950,7 @@ function openSearch(restore = null) {
   if (state.paper) resetReader($('#search'));
   else showPage($('#search'));
   updateIndicators();
-  document.title = '找论文 · Marginalia';
+  document.title = t('找论文 · Marginalia');
   const { scroller } = readingScroll();
   scroller.scrollTo({ top: restore?.top || 0, behavior: 'instant' });
   if (restore) {
@@ -4908,17 +4976,17 @@ function paintSearch({ modeChange = false } = {}) {
   const root = $('#search');
   const head = $('.home-head', root) || h('header', { class: 'home-head' },
     h('p', { class: 'kicker' }, 'OPENALEX · OPEN ACCESS'),
-    h('h1', {}, '找论文'),
-    h('p', { class: 'sub' }, '只检索可免费获取全文的英文论文，找到后可打开阅读或加入书架。'));
-  const seg = $('.search-mode', root) || h('div', { class: 'seg search-mode', role: 'tablist', 'aria-label': '搜索方式' }, [['keyword', '关键词'], ['institution', '机构'], ['author', '作者']].map(([k, label]) =>
+    h('h1', {}, t('找论文')),
+    h('p', { class: 'sub' }, t('只检索可免费获取全文的英文论文，找到后可打开阅读或加入书架。')));
+  const seg = $('.search-mode', root) || h('div', { class: 'seg search-mode', role: 'tablist', 'aria-label': t('搜索方式') }, [['keyword', t('关键词')], ['institution', t('机构')], ['author', t('作者')]].map(([k, label]) =>
     h('button', { type: 'button', role: 'tab', dataset: { mode: k }, 'aria-selected': String(srch.mode === k), onclick: () => {
       if (srch.mode === k) return;
       stopSearch();
       srch.mode = k; srch.entity = null; paintSearch({ modeChange: true }); $('#search-q').focus();
     } }, label)));
   const input = h('input', { class: 'input search-q', id: 'search-q', type: 'search', autocomplete: 'off', value: srch.q,
-    placeholder: srch.entity ? (srch.mode === 'author' ? '可继续输入关键词缩小范围，或直接搜索该作者论文' : '可继续输入关键词缩小范围，或直接搜索全部论文') : SEARCH_PLACEHOLDER[srch.mode],
-    'aria-label': '搜索内容', role: srch.mode === 'keyword' || srch.entity ? null : 'combobox', 'aria-expanded': 'false', 'aria-controls': 'search-suggest' });
+    placeholder: srch.entity ? (srch.mode === 'author' ? t('可继续输入关键词缩小范围，或直接搜索该作者论文') : t('可继续输入关键词缩小范围，或直接搜索全部论文')) : SEARCH_PLACEHOLDER[srch.mode],
+    'aria-label': t('搜索内容'), role: srch.mode === 'keyword' || srch.entity ? null : 'combobox', 'aria-expanded': 'false', 'aria-controls': 'search-suggest' });
   const suggest = h('div', { class: 'suggest', id: 'search-suggest', role: 'listbox', hidden: true });
   const onInput = () => {
     srch.q = input.value;
@@ -4947,20 +5015,20 @@ function paintSearch({ modeChange = false } = {}) {
   });
   input.addEventListener('blur', () => dismissSuggestions(input, suggest));
   const pill = srch.entity ? h('span', { class: 'chip entity' }, srch.entity.name,
-    h('button', { type: 'button', class: 'x', 'aria-label': `移除「${srch.entity.name}」`, onclick: () => { srch.entity = null; paintSearch(); $('#search-q').focus(); } }, '×')) : null;
-  const go = h('button', { type: 'button', class: 'btn primary', disabled: srch.loading, onclick: () => runSearch() }, srch.loading ? '搜索中…' : '搜索');
-  const sortSeg = $('.search-sort', root) || h('div', { class: 'seg search-sort', role: 'tablist', 'aria-label': '排序' }, [['relevance', '相关度'], ['recent', '最新'], ['cited', '引用最多']].map(([k, label]) =>
+    h('button', { type: 'button', class: 'x', 'aria-label': t('移除「{0}」', srch.entity.name), onclick: () => { srch.entity = null; paintSearch(); $('#search-q').focus(); } }, '×')) : null;
+  const go = h('button', { type: 'button', class: 'btn primary', disabled: srch.loading, onclick: () => runSearch() }, srch.loading ? t('搜索中…') : t('搜索'));
+  const sortSeg = $('.search-sort', root) || h('div', { class: 'seg search-sort', role: 'tablist', 'aria-label': t('排序') }, [['relevance', t('相关度')], ['recent', t('最新')], ['cited', t('引用最多')]].map(([k, label]) =>
     h('button', { type: 'button', role: 'tab', dataset: { sort: k }, 'aria-selected': String(srch.sort === k), onclick: () => { if (srch.sort === k) return; srch.sort = k; if (srch.searched) runSearch(); else paintSearch(); } }, label)));
   const isArxiv = srch.results.length && srch.results.every(w => w.source === 'arxiv');
   const stats = h('span', { class: 'stats' }, srch.searched && !srch.error && !srch.loading
-    ? (isArxiv ? `找到 ${srch.total.toLocaleString()} 篇 arXiv 开放获取论文` : `找到 ${srch.total.toLocaleString()} 篇开放获取论文`) : '');
+    ? (isArxiv ? t('找到 {0} 篇 arXiv 开放获取论文', srch.total.toLocaleString()) : t('找到 {0} 篇开放获取论文', srch.total.toLocaleString())) : '');
   const liveRow = $('.search-row:not([hidden])', root);
   const reuseRow = liveRow && root.dataset.mode === srch.mode && root.dataset.entity === (srch.entity?.id || '')
     && $('#search-q', liveRow).value === srch.q;
   const oldRow = modeChange ? liveRow : null;
   const row = h('div', { class: 'search-row', dataset: { panelSegment: '' }, hidden: !!oldRow }, h('div', { class: 'search-box' }, pill, input, suggest), go);
   const notice = srch.notice ? h('div', { class: 'notice warn', role: 'status' }, h('span', { 'aria-hidden': 'true' }, '▲'),
-    h('p', {}, srch.notice), h('button', { type: 'button', class: 'btn link', onclick: () => openSettings({ scholar: true }) }, '填写 API Key')) : null;
+    h('p', {}, srch.notice), h('button', { type: 'button', class: 'btn link', onclick: () => openSettings({ scholar: true }) }, t('填写 API Key'))) : null;
   const results = searchResults();
   if (reuseRow) {
     const submit = $('.btn.primary', liveRow);
@@ -4998,32 +5066,32 @@ function paintSearch({ modeChange = false } = {}) {
 
 function searchResults() {
   if (srch.loading && !srch.results.length) {
-    const line = h('p', { class: 'status-line', id: 'search-status' }, '正在检索 OpenAlex 与 arXiv 开放获取论文…',
-      h('button', { type: 'button', class: 'btn link', onclick: () => srch.ctl?.abort() }, '取消检索'));
+    const line = h('p', { class: 'status-line', id: 'search-status' }, t('正在检索 OpenAlex 与 arXiv 开放获取论文…'),
+      h('button', { type: 'button', class: 'btn link', onclick: () => srch.ctl?.abort() }, t('取消检索')));
     return h('section', { class: 'results' }, line, ...[1, 2, 3].map(() => h('div', { class: 'skeleton result-skel' }, h('i'), h('i'), h('i'))));
   }
   if (srch.error) {
     return h('section', { class: 'results' }, h('div', { class: 'pane-empty' }, h('p', {}, srch.error),
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => runSearch() }, '重新检索'),
-        srch.errorStatus === 503 ? h('button', { type: 'button', class: 'btn link', onclick: () => openSettings({ scholar: true }) }, '填写 API Key') : null)));
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => runSearch() }, t('重新检索')),
+        srch.errorStatus === 503 ? h('button', { type: 'button', class: 'btn link', onclick: () => openSettings({ scholar: true }) }, t('填写 API Key')) : null)));
   }
   if (!srch.searched) {
     return h('section', { class: 'results' }, h('div', { class: 'pane-empty' },
-      h('h3', {}, '输入关键词、机构或作者开始检索'),
-      h('p', {}, '结果来自 OpenAlex 与 arXiv，只保留可免费获取全文的论文。你可以按相关度、最新发表或引用数排序，找到后可打开阅读或加入书架。')));
+      h('h3', {}, t('输入关键词、机构或作者开始检索')),
+      h('p', {}, t('结果来自 OpenAlex 与 arXiv，只保留可免费获取全文的论文。你可以按相关度、最新发表或引用数排序，找到后可打开阅读或加入书架。'))));
   }
   if (!srch.results.length) {
     return h('section', { class: 'results' }, h('div', { class: 'pane-empty' },
-      h('h3', {}, '没有找到匹配的开放获取论文'),
-      h('p', {}, '当前条件下没有可免费获取全文的结果。请缩短英文关键词、放宽机构或作者限制，或切换排序重试。'),
-      h('button', { type: 'button', class: 'btn ghost', onclick: () => { Object.assign(srch, { q: '', entity: null, searched: false, results: [] }); paintSearch(); } }, '清空条件')));
+      h('h3', {}, t('没有找到匹配的开放获取论文')),
+      h('p', {}, t('当前条件下没有可免费获取全文的结果。请缩短英文关键词、放宽机构或作者限制，或切换排序重试。')),
+      h('button', { type: 'button', class: 'btn ghost', onclick: () => { Object.assign(srch, { q: '', entity: null, searched: false, results: [] }); paintSearch(); } }, t('清空条件'))));
   }
   const more = srch.loading
-    ? h('p', { class: 'status-line', id: 'search-status' }, '正在加载更多…', h('button', { type: 'button', class: 'btn link', onclick: () => srch.ctl?.abort() }, '取消'))
-    : srch.moreError ? h('p', { class: 'status-line' }, srch.moreError, h('button', { type: 'button', class: 'btn link', onclick: () => runSearch({ page: srch.page + 1 }) }, '重试'))
+    ? h('p', { class: 'status-line', id: 'search-status' }, t('正在加载更多…'), h('button', { type: 'button', class: 'btn link', onclick: () => srch.ctl?.abort() }, t('取消')))
+    : srch.moreError ? h('p', { class: 'status-line' }, srch.moreError, h('button', { type: 'button', class: 'btn link', onclick: () => runSearch({ page: srch.page + 1 }) }, t('重试')))
     : srch.results.length < srch.total && srch.results.length < 200
-      ? h('button', { type: 'button', class: 'btn ghost', onclick: () => runSearch({ page: srch.page + 1 }) }, '加载更多论文')
-      : h('p', { class: 'hint' }, `已显示全部 ${srch.results.length} 篇结果`);
+      ? h('button', { type: 'button', class: 'btn ghost', onclick: () => runSearch({ page: srch.page + 1 }) }, t('加载更多论文'))
+      : h('p', { class: 'hint' }, t('已显示全部 {0} 篇结果', srch.results.length));
   return h('section', { class: 'results' }, h('ul', { class: 'work-list' }, srch.results.map((w, i) => numberedWork(w, i))), h('div', { class: 'more' }, more));
 }
 
@@ -5049,12 +5117,12 @@ function suggestEntities(input, box) {
     const ctl = suggestCtl = new AbortController();
     if (!input.isConnected || document.activeElement !== input) return;
     showSurface(box, true); input.setAttribute('aria-expanded', 'true');
-    box.replaceChildren(h('p', { class: 'hint' }, '正在匹配候选…'));
+    box.replaceChildren(h('p', { class: 'hint' }, t('正在匹配候选…')));
     try {
       const type = srch.mode === 'author' ? 'author' : 'institution';
       const { results } = await scholar.entities(type, q, ctl.signal);
       if (ctl.signal.aborted) return;
-      if (!results.length) { box.replaceChildren(h('p', { class: 'hint' }, type === 'author' ? '没有找到匹配的作者，请核对英文拼写。' : '没有找到匹配的机构，请尝试英文全称或简称。')); return; }
+      if (!results.length) { box.replaceChildren(h('p', { class: 'hint' }, type === 'author' ? t('没有找到匹配的作者，请核对英文拼写。') : t('没有找到匹配的机构，请尝试英文全称或简称。'))); return; }
       box.replaceChildren(...results.map((r, i) => h('div', { class: 'opt', role: 'option', 'aria-selected': String(i === 0), tabindex: '-1',
         onmousedown: e => e.preventDefault(),
         onclick: () => { srch.entity = r; srch.q = ''; dismissSuggestions(input, box); paintSearch({ modeChange: true }); $('#search-q').focus(); } },
@@ -5062,7 +5130,7 @@ function suggestEntities(input, box) {
         h('span', { class: 'm' }, type === 'author' ? (r.hint || '') : [regionName(r.country), KIND_LABEL[r.kind]].filter(Boolean).join(' · ') + (r.hint ? ` · ${r.hint.split(' · ').pop()}` : '')))));
     } catch (e) {
       if (ctl.signal.aborted) return;
-      box.replaceChildren(h('p', { class: 'hint' }, e.status === 503 ? '当前已降级为 arXiv 检索，暂不支持机构与作者联想。' : '候选加载失败，请稍后重试。'));
+      box.replaceChildren(h('p', { class: 'hint' }, e.status === 503 ? t('当前已降级为 arXiv 检索，暂不支持机构与作者联想。') : t('候选加载失败，请稍后重试。')));
     }
   }, 250);
 }
@@ -5080,7 +5148,7 @@ async function runSearch({ page = 1 } = {}) {
   const tick = setInterval(() => {
     const sec = Math.round((Date.now() - t0) / 1000);
     const line = $('#search-status');
-    if (line && sec > 10) line.firstChild.textContent = `检索耗时较长（已用时 ${sec}s），请稍候或取消。`;
+    if (line && sec > 10) line.firstChild.textContent = t('检索耗时较长（已用时 {0}s），请稍候或取消。', sec);
   }, 1000);
   try {
     const params = { q, sort: srch.sort, page };
@@ -5095,11 +5163,11 @@ async function runSearch({ page = 1 } = {}) {
   } catch (e) {
     if (srch.ctl !== ctl) return;
     if (ctl.signal.aborted) { srch.error = null; srch.searched = srch.results.length > 0; }
-    else if (page > 1) srch.moreError = `加载更多失败（${e.message}）。`;
+    else if (page > 1) srch.moreError = t('加载更多失败（{0}）。', e.message);
     else {
       srch.errorStatus = e.status;
-      srch.error = e.status === 503 ? e.message : e.status === 0 ? e.message : e.status === 504 ? '检索等待超时，服务器响应过慢。请稍后点击重试。'
-        : `论文检索服务暂时不可用（${e.message}）。请稍后重试，或直接用 arXiv 编号导入论文。`;
+      srch.error = e.status === 503 ? e.message : e.status === 0 ? e.message : e.status === 504 ? t('检索等待超时，服务器响应过慢。请稍后点击重试。')
+        : t('论文检索服务暂时不可用（{0}）。请稍后重试，或直接用 arXiv 编号导入论文。', e.message);
       srch.searched = true;
     }
   } finally {
@@ -5117,12 +5185,12 @@ async function runSearch({ page = 1 } = {}) {
 }
 
 // Is this work already on the shelf? Match arXiv id, DOI, or the normalised title.
-const normTitle = t => (t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const normTitle = tv => (tv || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 function shelfPaperFor(w) { return paperForWork(w, state.shelf); }
 function paperForWork(w, papers) {
-  const t = normTitle(w.title);
+  const tv = normTitle(w.title);
   return papers.find(p => (w.id && p.source?.openalex === w.id) || (w.arxivId && p.arxiv?.id && p.arxiv.id.replace(/v\d+$/, '') === w.arxivId.replace(/v\d+$/, ''))
-    || (w.doi && p.doi && p.doi.toLowerCase() === w.doi.toLowerCase()) || (t && normTitle(p.title) === t));
+    || (w.doi && p.doi && p.doi.toLowerCase() === w.doi.toLowerCase()) || (tv && normTitle(p.title) === tv));
 }
 
 function numberedWork(work, i, options = {}) {
@@ -5133,26 +5201,26 @@ function numberedWork(work, i, options = {}) {
 
 function workCard(w, { reason = null, compact = false } = {}) {
   const authors = w.authors || [];
-  const names = authors.slice(0, 4).map(a => a.name).join(', ') + (authors.length > 4 ? ` 等 ${authors.length} 位作者` : '');
-  const venue = w.source === 'arxiv' || (!w.venue && w.arxivId) ? 'arXiv 预印本' : w.venue;
+  const names = authors.slice(0, 4).map(a => a.name).join(', ') + (authors.length > 4 ? t(' 等 {0} 位作者', authors.length) : '');
+  const venue = w.source === 'arxiv' || (!w.venue && w.arxivId) ? t('arXiv 预印本') : w.venue;
   const ent = srch.mode === 'institution' && srch.entity && w.institutions?.includes(srch.entity.name) ? srch.entity.name : w.institutions?.[0];
   const where = [compact ? null : ent, venue, w.year].filter(Boolean).join(' · ');
   const card = h('article', { class: 'work' + (compact ? ' compact' : '') });
   if (reason) card.append(h('p', { class: 'reason' }, reason));
-  const abs = texElement('p', { class: 'abs clamp' }, w.abstract || '来源未提供摘要');
+  const abs = texElement('p', { class: 'abs clamp' }, w.abstract || t('来源未提供摘要'));
   const toggle = w.abstract ? h('button', { type: 'button', class: 'btn link', onclick: () => {
     const open = abs.classList.toggle('clamp');
-    toggle.textContent = open ? '展开摘要' : '收起摘要';
-  } }, '展开摘要') : null;
+    toggle.textContent = open ? t('展开摘要') : t('收起摘要');
+  } }, t('展开摘要')) : null;
   const title = texElement('h3', { class: 't', title: plainTex(w.title) }, w.title);
   if (!compact && w.abstract) { title.tabIndex = 0; title.onclick = () => toggle.click(); title.onkeydown = e => { if (e.key === 'Enter') toggle.click(); }; }
   card.append(title,
-    h('p', { class: 'm' }, compact ? [authors[0]?.name, venue, w.year, w.citedBy != null && w.source !== 'arxiv' ? `被引 ${w.citedBy.toLocaleString()}` : null].filter(Boolean).join(' · ') : names));
+    h('p', { class: 'm' }, compact ? [authors[0]?.name, venue, w.year, w.citedBy != null && w.source !== 'arxiv' ? t('被引 {0}', w.citedBy.toLocaleString()) : null].filter(Boolean).join(' · ') : names));
   if (!compact) {
     if (where) card.append(h('p', { class: 'm' }, where));
-    card.append(h('div', { class: 'topics' }, (w.topics || []).slice(0, 3).map(t => h('span', { class: 'chip', title: t.field || '' }, t.name)),
+    card.append(h('div', { class: 'topics' }, (w.topics || []).slice(0, 3).map(tv => h('span', { class: 'chip', title: tv.field || '' }, tv.name)),
       h('span', { class: 'spacer' }),
-      h('span', { class: 'cite' }, w.citedBy != null && w.source !== 'arxiv' ? `被引 ${w.citedBy.toLocaleString()}` : '引用数暂缺'),
+      h('span', { class: 'cite' }, w.citedBy != null && w.source !== 'arxiv' ? t('被引 {0}', w.citedBy.toLocaleString()) : t('引用数暂缺')),
       h('span', { class: 'src' }, w.source === 'arxiv' ? 'arXiv' : 'OpenAlex')));
     card.append(h('div', { class: 'abs-wrap' }, abs, toggle));
   }
@@ -5166,9 +5234,9 @@ function workActions(w, { fromSearch }) {
     const onShelf = shelfPaperFor(w);
     const pdf = w.oa?.pdfUrl || (w.arxivId ? `https://arxiv.org/pdf/${w.arxivId}` : null);
     const landing = w.oa?.landingUrl || (w.doi ? `https://doi.org/${w.doi}` : w.arxivId ? `https://arxiv.org/abs/${w.arxivId}` : null);
-    const src = landing ? h('button', { type: 'button', class: 'btn link', onclick: () => google.openOutside(landing).catch(() => toast('无法打开浏览器。')) }, '打开来源页 ↗') : null;
+    const src = landing ? h('button', { type: 'button', class: 'btn link', onclick: () => google.openOutside(landing).catch(() => toast(t('无法打开浏览器。'))) }, t('打开来源页 ↗')) : null;
     if (onShelf) {
-      row.replaceChildren(...[h('button', { type: 'button', class: 'btn ghost sm done', onclick: e => openBook(onShelf, e.currentTarget, { mode: 'paper' }) }, '在书架中 · 打开'), src].filter(Boolean));
+      row.replaceChildren(...[h('button', { type: 'button', class: 'btn ghost sm done', onclick: e => openBook(onShelf, e.currentTarget, { mode: 'paper' }) }, t('在书架中 · 打开')), src].filter(Boolean));
       return;
     }
     const run = async (trial, folders = []) => {
@@ -5179,7 +5247,7 @@ function workActions(w, { fromSearch }) {
       } : null;
       read.disabled = main.disabled = more.disabled = true;
       const busy = trial ? read : main;
-      busy.textContent = trial ? '正在打开…' : '正在加入…';
+      busy.textContent = trial ? t('正在打开…') : t('正在加入…');
       if (trial) {
         const opened = await openBook(w, read, { mode: 'paper', returnToSearch,
           load: signal => addWorkToShelf(w, pdf, folders, { trial: true, signal }),
@@ -5191,12 +5259,12 @@ function workActions(w, { fromSearch }) {
       }
       paint();
     };
-    const read = h('button', { type: 'button', class: 'btn sm accent-outline', disabled: !pdf, onclick: () => run(true) }, '打开阅读');
-    const main = h('button', { type: 'button', class: 'btn ghost sm', disabled: !pdf, onclick: () => run(false) }, '加入书架');
-    const more = h('button', { type: 'button', class: 'btn ghost sm split', disabled: !pdf, 'aria-label': '选择放入的文件夹', 'aria-haspopup': 'dialog',
-      onclick: () => folderPopover(more, [], { confirmLabel: '加入书架', onConfirm: list => run(false, list) }) }, '▾');
+    const read = h('button', { type: 'button', class: 'btn sm accent-outline', disabled: !pdf, onclick: () => run(true) }, t('打开阅读'));
+    const main = h('button', { type: 'button', class: 'btn ghost sm', disabled: !pdf, onclick: () => run(false) }, t('加入书架'));
+    const more = h('button', { type: 'button', class: 'btn ghost sm split', disabled: !pdf, 'aria-label': t('选择放入的文件夹'), 'aria-haspopup': 'dialog',
+      onclick: () => folderPopover(more, [], { confirmLabel: t('加入书架'), onConfirm: list => run(false, list) }) }, '▾');
     row.replaceChildren(...[read, h('span', { class: 'split-btn' }, main, more),
-      pdf ? null : h('span', { class: 'why' }, h('span', { 'aria-hidden': 'true' }, 'ⓘ '), '无直接 PDF 链接，请打开来源页手动下载'), src].filter(Boolean));
+      pdf ? null : h('span', { class: 'why' }, h('span', { 'aria-hidden': 'true' }, 'ⓘ '), t('无直接 PDF 链接，请打开来源页手动下载')), src].filter(Boolean));
   };
   paint();
   return row;
@@ -5204,7 +5272,7 @@ function workActions(w, { fromSearch }) {
 
 // Download an open-access PDF through the local server unless a local copy can be reused.
 async function addWorkToShelf(w, pdfUrl, folders = [], { trial = false, signal = null } = {}) {
-  if (state.importCtl) { toast('上一篇论文还在导入，请稍候。'); return false; }
+  if (state.importCtl) { toast(t('上一篇论文还在导入，请稍候。')); return false; }
   const ctl = state.importCtl = new AbortController();
   const abort = () => ctl.abort();
   signal?.addEventListener('abort', abort, { once: true });
@@ -5221,7 +5289,7 @@ async function addWorkToShelf(w, pdfUrl, folders = [], { trial = false, signal =
         await store.setPaperFolders(paper.id, paper.folders);
       }
     } else {
-      if (!trial) progress('正在下载开放获取 PDF…', 0.12);
+      if (!trial) progress(t('正在下载开放获取 PDF…'), 0.12);
       let meta = null, url = pdfUrl;
       if (w.arxivId) {
         try {
@@ -5238,10 +5306,10 @@ async function addWorkToShelf(w, pdfUrl, folders = [], { trial = false, signal =
     }
     if (!paper || trial) return paper;
     await refreshShelfCount();
-    toast(shelfAddedMessage(paper.folders || []), { label: '打开', run: () => openBook(paper, null, { mode: 'paper' }) });
+    toast(shelfAddedMessage(paper.folders || []), { label: t('打开'), run: () => openBook(paper, null, { mode: 'paper' }) });
     return true;
   } catch (e) {
-    if (!ctl.signal.aborted) toast(`${trial ? '打开阅读' : '加入书架'}失败（${e.message || '下载失败'}）。你可以打开来源页下载 PDF 后本地拖入。`);
+    if (!ctl.signal.aborted) toast(t('{0}失败（{1}）。你可以打开来源页下载 PDF 后本地拖入。', trial ? t('打开阅读') : t('加入书架'), e.message || t('下载失败')));
     return false;
   } finally {
     signal?.removeEventListener('abort', abort);
@@ -5253,7 +5321,7 @@ async function addWorkToShelf(w, pdfUrl, folders = [], { trial = false, signal =
 // ---------- 为你推荐 (home recommendations) ----------
 const INTEREST_PRESETS = { 机器学习: 'machine learning', 自然语言处理: 'natural language processing', 计算机视觉: 'computer vision', 人机交互: 'human-computer interaction',
   生物信息学: 'bioinformatics', 量子计算: 'quantum computing', 计算经济学: 'computational economics', 材料科学: 'materials science' };
-const interestQuery = t => INTEREST_PRESETS[t] || t;
+const interestQuery = tv => INTEREST_PRESETS[tv] || tv;
 const interestsKey = () => { const db = rawStore.currentDatabase(); return 'marginalia.interests' + (db === 'marginalia' ? '' : '.' + db); };
 function loadInterests() {
   try {
@@ -5309,28 +5377,28 @@ function shelfProfile() {
   const tally = new Map();
   for (const p of state.shelf || []) {
     const d = (p.disciplinesLLM?.[0] || p.disciplines?.[0]);
-    if (!d?.zh) continue;
-    const k = d.en || d.zh;
-    const t = tally.get(k) || { en: d.en || '', zh: d.zh, n: 0 };
-    t.n += 1 + (p.openedAt ? 1 : 0);
-    tally.set(k, t);
+    if (!d?.zh && !d?.ja) continue;
+    const k = d.en || d.zh || d.ja;
+    const tv = tally.get(k) || { en: d.en || '', zh: discLabel(d), n: 0 };
+    tv.n += 1 + (p.openedAt ? 1 : 0);
+    tally.set(k, tv);
   }
   const top = [...tally.values()].sort((a, b) => b.n - a.n).slice(0, 3);
   // Discipline names alone are too broad ("Computer Science"); recent titles and keywords say what the reader is into.
   const recent = [...(state.shelf || [])].sort((a, b) => (b.openedAt || b.createdAt || 0) - (a.openedAt || a.createdAt || 0));
   const kw = recent.slice(0, 12).flatMap(p => (p.keywords || []).slice(0, 2));
-  const titles = recent.slice(0, 3).map(p => (p.title || '').split(/\s+/).slice(0, 8).join(' ')).filter(t => t.length > 8);
+  const titles = recent.slice(0, 3).map(p => (p.title || '').split(/\s+/).slice(0, 8).join(' ')).filter(tv => tv.length > 8);
   const keywords = [...new Set([...kw.slice(0, 3), ...titles])].slice(0, 5);
-  return { fields: keywords.length ? [] : top.filter(t => t.en).map(t => t.en.split(/[·/]/)[0].trim()), zh: top.map(t => t.zh), keywords };
+  return { fields: keywords.length ? [] : top.filter(tv => tv.en).map(tv => tv.en.split(/[·/]/)[0].trim()), zh: top.map(tv => tv.zh), keywords };
 }
 
 function recReason(w, interests, profile) {
-  const hay = `${w.title} ${w.abstract || ''} ${(w.topics || []).map(t => `${t.name} ${t.field}`).join(' ')}`.toLowerCase();
+  const hay = `${w.title} ${w.abstract || ''} ${(w.topics || []).map(tv => `${tv.name} ${tv.field}`).join(' ')}`.toLowerCase();
   const hit = interests.find(i => hay.includes(interestQuery(i).toLowerCase()));
-  if (hit && profile.zh.length) return `结合你的书架与兴趣：${[profile.zh[0], hit].join(' · ')}`;
-  if (hit) return `符合你的研究兴趣：${hit}`;
-  if (profile.zh.length) return `因为你在读：${profile.zh.slice(0, 2).join(' · ')}`;
-  return interests.length ? `符合你的研究兴趣：${interests[0]}` : '近三年开放获取论文';
+  if (hit && profile.zh.length) return t('结合你的书架与兴趣：{0}', [profile.zh[0], hit].join(' · '));
+  if (hit) return t('符合你的研究兴趣：{0}', hit);
+  if (profile.zh.length) return t('因为你在读：{0}', profile.zh.slice(0, 2).join(' · '));
+  return interests.length ? t('符合你的研究兴趣：{0}', interests[0]) : t('近三年开放获取论文');
 }
 
 async function loadRecs({ refresh = false, seen: seenNow = null, signal } = {}) {
@@ -5361,22 +5429,22 @@ async function renderRecs({ refresh = false, shuffle = false } = {}) {
   const ctl = recsCtl = new AbortController();
   const interests = loadInterests();
   const head = (sub, { busy = false, canShuffle = true } = {}) => h('div', { class: 'home-main-head' },
-    h('div', {}, h('h2', {}, '为你推荐'), sub ? h('p', { class: 'sub' }, sub) : null),
+    h('div', {}, h('h2', {}, t('为你推荐')), sub ? h('p', { class: 'sub' }, sub) : null),
     h('span', { class: 'spacer' }),
-    h('button', { type: 'button', class: 'btn link', onclick: () => openSettings({ interests: true }) }, '研究兴趣'),
-    canShuffle ? h('button', { type: 'button', class: 'btn ghost sm', disabled: busy, onclick: () => renderRecs({ shuffle: true }) }, busy ? '正在换一批…' : '换一批') : null);
+    h('button', { type: 'button', class: 'btn link', onclick: () => openSettings({ interests: true }) }, t('研究兴趣')),
+    canShuffle ? h('button', { type: 'button', class: 'btn ghost sm', disabled: busy, onclick: () => renderRecs({ shuffle: true }) }, busy ? t('正在换一批…') : t('换一批')) : null);
   if (!(state.shelf || []).length && !interests.length) {
     box.replaceChildren(head(null, { canShuffle: false }), h('div', { class: 'pane-empty' },
-      h('h3', {}, '告诉 Marginalia 你关注的方向'),
-      h('p', {}, '书架里还没有论文，你也没有填写研究兴趣。写下 1 至 3 个研究主题或英文关键词，每天为你挑选近三年的开放获取论文。'),
-      h('button', { type: 'button', class: 'btn ghost', onclick: () => openSettings({ interests: true }) }, '填写研究兴趣')));
+      h('h3', {}, t('告诉 Marginalia 你关注的方向')),
+      h('p', {}, t('书架里还没有论文，你也没有填写研究兴趣。写下 1 至 3 个研究主题或英文关键词，每天为你挑选近三年的开放获取论文。')),
+      h('button', { type: 'button', class: 'btn ghost', onclick: () => openSettings({ interests: true }) }, t('填写研究兴趣'))));
     return;
   }
-  const status = h('p', { class: 'status-line' }, h('span', {}, '正在根据你的书架与研究兴趣挑选近三年论文…'),
-    h('button', { type: 'button', class: 'btn link', onclick: () => ctl.abort() }, '取消'));
-  box.replaceChildren(head('近三年开放获取论文', { busy: true }), status, ...[1, 2].map(() => h('div', { class: 'skeleton result-skel' }, h('i'), h('i'))));
+  const status = h('p', { class: 'status-line' }, h('span', {}, t('正在根据你的书架与研究兴趣挑选近三年论文…')),
+    h('button', { type: 'button', class: 'btn link', onclick: () => ctl.abort() }, t('取消')));
+  box.replaceChildren(head(t('近三年开放获取论文'), { busy: true }), status, ...[1, 2].map(() => h('div', { class: 'skeleton result-skel' }, h('i'), h('i'))));
   const t0 = Date.now();
-  const tick = setInterval(() => { const sec = Math.round((Date.now() - t0) / 1000); if (sec > 10) status.firstChild.textContent = `挑选推荐耗时较长（已用时 ${sec}s），请稍候或取消。`; }, 1000);
+  const tick = setInterval(() => { const sec = Math.round((Date.now() - t0) / 1000); if (sec > 10) status.firstChild.textContent = t('挑选推荐耗时较长（已用时 {0}s），请稍候或取消。', sec); }, 1000);
   let data;
   try {
     data = await loadRecs({ refresh, signal: ctl.signal });
@@ -5386,7 +5454,7 @@ async function renderRecs({ refresh = false, shuffle = false } = {}) {
       data.at += 4;
       if (data.at >= data.results.length) {
         data = await loadRecs({ refresh: true, seen: data.seen, signal: ctl.signal });
-        if (data.exhausted) toast('今天符合条件的推荐已看完了，明天会自动刷新，或调整研究兴趣换个方向。');
+        if (data.exhausted) toast(t('今天符合条件的推荐已看完了，明天会自动刷新，或调整研究兴趣换个方向。'));
         data.refreshed = true;
       }
       const { interests: _i, profile: _p, exhausted: _e, ...keep } = data;
@@ -5396,25 +5464,25 @@ async function renderRecs({ refresh = false, shuffle = false } = {}) {
   } catch (e) {
     if (recsCtl !== ctl) return;
     if (ctl.signal.aborted) {
-      box.replaceChildren(head(null), h('div', { class: 'pane-empty' }, h('p', {}, '已取消获取推荐。'),
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => renderRecs() }, '重新获取')));
+      box.replaceChildren(head(null), h('div', { class: 'pane-empty' }, h('p', {}, t('已取消获取推荐。')),
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => renderRecs() }, t('重新获取'))));
       return;
     }
     box.replaceChildren(head(null), h('div', { class: 'pane-empty' },
-      h('p', {}, `获取推荐论文失败（${e.message}）。请检查网络后重试，书架和本地阅读不受影响。`),
-      h('button', { type: 'button', class: 'btn ghost', onclick: () => renderRecs({ refresh: true }) }, '重新获取')));
+      h('p', {}, t('获取推荐论文失败（{0}）。请检查网络后重试，书架和本地阅读不受影响。', e.message)),
+      h('button', { type: 'button', class: 'btn ghost', onclick: () => renderRecs({ refresh: true }) }, t('重新获取'))));
     return;
   } finally { clearInterval(tick); }
   if (recsCtl !== ctl) return;
   const arxivOnly = data.results.length && data.results.every(w => w.source === 'arxiv');
-  const sub = arxivOnly ? '近三年 arXiv 开放获取论文 · OpenAlex 额度已用完'
-    : data.refreshed ? '近三年开放获取论文 · 刚刚换了一批' : '近三年开放获取论文 · 今日已更新';
+  const sub = arxivOnly ? t('近三年 arXiv 开放获取论文 · OpenAlex 额度已用完')
+    : data.refreshed ? t('近三年开放获取论文 · 刚刚换了一批') : t('近三年开放获取论文 · 今日已更新');
   const batch = data.results.slice(data.at, data.at + 4);
   if (!batch.length) {
     box.replaceChildren(head(sub, { canShuffle: false }), h('div', { class: 'pane-empty' },
-      h('h3', {}, '暂时没有匹配的新论文'),
-      h('p', {}, '当前的兴趣关键词范围较窄，近三年内未筛到更多可免费获取全文的论文。试着换用更通用的英文术语。'),
-      h('button', { type: 'button', class: 'btn ghost', onclick: () => openSettings({ interests: true }) }, '修改研究兴趣')));
+      h('h3', {}, t('暂时没有匹配的新论文')),
+      h('p', {}, t('当前的兴趣关键词范围较窄，近三年内未筛到更多可免费获取全文的论文。试着换用更通用的英文术语。')),
+      h('button', { type: 'button', class: 'btn ghost', onclick: () => openSettings({ interests: true }) }, t('修改研究兴趣'))));
     return;
   }
   const list = h('ul', { class: 'work-list' }, batch.map((w, i) => numberedWork(w, i, { compact: true, reason: recReason(w, data.interests, data.profile) })));
@@ -5427,29 +5495,29 @@ function renderInterestsField() {
   const box = $('#interests-field');
   if (!box) return;
   const list = state.interestsDraft;
-  const input = h('input', { class: 'input', placeholder: '输入后按回车添加，例如 large language models、causal inference', 'aria-label': '兴趣主题或关键词' });
+  const input = h('input', { class: 'input', placeholder: t('输入后按回车添加，例如 large language models、causal inference'), 'aria-label': t('兴趣主题或关键词') });
   const msg = h('p', { class: 'form-msg bad', role: 'status' });
-  const add = t => {
-    t = t.trim();
-    if (!t || list.includes(t)) return;
-    if (list.length >= 8) { msg.textContent = '已达到 8 个兴趣上限，请先移除不需要的主题再添加。'; return; }
-    list.push(t);
+  const add = tv => {
+    tv = tv.trim();
+    if (!tv || list.includes(tv)) return;
+    if (list.length >= 8) { msg.textContent = t('已达到 8 个兴趣上限，请先移除不需要的主题再添加。'); return; }
+    list.push(tv);
     renderInterestsField();
     $('#interests-field input')?.focus();
   };
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(input.value); } });
   box.replaceChildren(
-    h('div', { class: 'chips' }, list.map(t => h('span', { class: 'chip entity' }, t,
-      h('button', { type: 'button', class: 'x', 'aria-label': `移除「${t}」`, onclick: () => { list.splice(list.indexOf(t), 1); renderInterestsField(); } }, '×')))),
-    h('div', { class: 'input-row' }, input, h('button', { type: 'button', class: 'btn ghost', onclick: () => add(input.value) }, '添加')),
+    h('div', { class: 'chips' }, list.map(tv => h('span', { class: 'chip entity' }, t(tv),
+      h('button', { type: 'button', class: 'x', 'aria-label': t('移除「{0}」', t(tv)), onclick: () => { list.splice(list.indexOf(tv), 1); renderInterestsField(); } }, '×')))),
+    h('div', { class: 'input-row' }, input, h('button', { type: 'button', class: 'btn ghost', onclick: () => add(input.value) }, t('添加'))),
     msg,
-    h('div', { class: 'presets' }, h('span', { class: 'label' }, '常用方向'),
-      Object.keys(INTEREST_PRESETS).filter(t => !list.includes(t)).map(t => h('button', { type: 'button', class: 'chip toggle', onclick: () => add(t) }, t))),
-    list.length ? h('button', { type: 'button', class: 'btn link', onclick: () => { list.length = 0; renderInterestsField(); } }, '清空兴趣') : null);
+    h('div', { class: 'presets' }, h('span', { class: 'label' }, t('常用方向')),
+      Object.keys(INTEREST_PRESETS).filter(tv => !list.includes(tv)).map(tv => h('button', { type: 'button', class: 'chip toggle', onclick: () => add(tv) }, t(tv)))),
+    list.length ? h('button', { type: 'button', class: 'btn link', onclick: () => { list.length = 0; renderInterestsField(); } }, t('清空兴趣')) : null);
 }
 
 let confirmation, confirmRevision = 0;
-async function confirmDlg(title, body, yes, no = '取消', { tone = 'danger' } = {}) {
+async function confirmDlg(title, body, yes, no = t('取消'), { tone = 'danger' } = {}) {
   const d = $('#dlg-confirm');
   const revision = ++confirmRevision;
   if (confirmation) {
@@ -5480,17 +5548,17 @@ function openSettings({ google: focusGoogle = false, scholar: focusScholar = fal
   f.reflowAssist.checked = reflowEnabled();
   f.reduceMotion.checked = localStorage.getItem(reduceMotionKey) === '1';
   f.elements.theme.value = currentTheme();
-  f.key.type = 'password'; $('#btn-reveal').textContent = '显示';
+  f.key.type = 'password'; $('#btn-reveal').textContent = t('显示');
   $('#settings-msg').textContent = ''; $('#settings-msg').className = 'form-msg';
   $('#presets').replaceChildren(...llm.PRESETS.map(p => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(p.base === s.base && p.model === s.model),
     onclick: e => { if (p.base) f.base.value = p.base; if (p.model) f.model.value = p.model; if (!p.base) f.base.focus(); $$('#presets .chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); } }, p.name)));
   $('#google-group').disabled = true;
   $('#btn-clear-google').hidden = true;
-  f.gClientSecret.value = ''; f.gClientSecret.type = 'password'; $('#btn-reveal-g').textContent = '显示';
+  f.gClientSecret.value = ''; f.gClientSecret.type = 'password'; $('#btn-reveal-g').textContent = t('显示');
   google.getConfig().then(c => {
     f.gClientId.value = c.clientId || '';
     f.gClientId.dataset.saved = c.clientId || '';
-    f.gClientSecret.placeholder = c.hasSecret ? '已保存（留空则不修改）' : 'GOCSPX-...';
+    f.gClientSecret.placeholder = c.hasSecret ? t('已保存（留空则不修改）') : 'GOCSPX-...';
     $('#google-group').disabled = false;
     $('#btn-clear-google').hidden = !c.clientId;
     if (focusGoogle && $('#dlg-settings').open) f.gClientId.focus();
@@ -5499,10 +5567,10 @@ function openSettings({ google: focusGoogle = false, scholar: focusScholar = fal
   state.interestsDraft = loadInterests();
   renderInterestsField();
   f.oaKey.value = '';
-  f.oaKey.type = 'password'; $('#btn-reveal-oa').textContent = '显示';
+  f.oaKey.type = 'password'; $('#btn-reveal-oa').textContent = t('显示');
   $('#btn-clear-oa').hidden = true;
   scholar.getConfig().then(c => {
-    f.oaKey.placeholder = c.hasKey ? '已保存（留空则不修改）' : '选填，免费额度用完时用于恢复完整检索';
+    f.oaKey.placeholder = c.hasKey ? t('已保存（留空则不修改）') : t('选填，免费额度用完时用于恢复完整检索');
     $('#btn-clear-oa').hidden = !c.hasKey;
   }).catch(() => {});
   showDialog($('#dlg-settings'), currentTarget || document.activeElement);
@@ -5526,26 +5594,26 @@ async function saveSettingsFromForm() {
   refreshApiState();
   const before = JSON.stringify(loadInterests());
   saveInterests(state.interestsDraft || []);
-  if (JSON.stringify(loadInterests()) !== before && !state.paper) { toast('研究兴趣已更新，正在为你刷新推荐论文。'); renderRecs({ refresh: true }); }
+  if (JSON.stringify(loadInterests()) !== before && !state.paper) { toast(t('研究兴趣已更新，正在为你刷新推荐论文。')); renderRecs({ refresh: true }); }
   const oaKey = $('#form-settings').oaKey.value.trim();
-  if (oaKey) scholar.saveKey(oaKey).catch(() => toast('OpenAlex API Key 保存失败，请重试。'));
+  if (oaKey) scholar.saveKey(oaKey).catch(() => toast(t('OpenAlex API Key 保存失败，请重试。')));
   refreshApiState();
   if (state.paper) renderNotes();
   const f = $('#form-settings');
   const id = f.gClientId.value.trim(), secret = f.gClientSecret.value.trim();
   if (!$('#google-group').disabled && (id !== (f.gClientId.dataset.saved || '') || secret)) {
-    await saveGoogleConfig(id, secret, f.gClientId.dataset.saved || '', 'API 设置已保存。');
+    await saveGoogleConfig(id, secret, f.gClientId.dataset.saved || '', t('API 设置已保存。'));
     return;
   }
-  toast('API 设置已保存');
+  toast(t('API 设置已保存'));
 }
 async function clearGoogleConfig() {
   const f = $('#form-settings');
   const acc = state.account;
   const message = acc.status?.signedIn || acc.expired
-    ? '清除后会切回访客书架。重新配置客户端后可再次登录，已有书架和收藏词会保留。'
-    : '客户端 ID 与密钥将从本机移除。重新配置客户端后可再次登录。';
-  if (!await confirmDlg('清除 Google 配置？', message, '清除配置')) return;
+    ? t('清除后会切回访客书架。重新配置客户端后可再次登录，已有书架和收藏词会保留。')
+    : t('客户端 ID 与密钥将从本机移除。重新配置客户端后可再次登录。');
+  if (!await confirmDlg(t('清除 Google 配置？'), message, t('清除配置'))) return;
   if (await saveGoogleConfig('', '', f.gClientId.dataset.saved || '')) closeDialog($('#dlg-settings'));
 }
 
@@ -5559,12 +5627,12 @@ async function saveGoogleConfig(id, secret, previousId, savedMessage = '') {
     await google.saveConfig(id, id ? (secret || undefined) : '');
     await refreshAccount();
     const hint = acc.status?.signedIn ? ''
-      : state.paper ? '回到书库点「使用 Google 账号登录」即可开始同步。' : '在账号卡点「使用 Google 账号登录」即可开始同步。';
-    toast(!id ? savedMessage + 'Google 配置已清除。' : changed && signedIn
-      ? 'Google 客户端已更换，请重新登录。' : (savedMessage + hint).trim());
+      : state.paper ? t('回到书库点「使用 Google 账号登录」即可开始同步。') : t('在账号卡点「使用 Google 账号登录」即可开始同步。');
+    toast(!id ? savedMessage + t('Google 配置已清除。') : changed && signedIn
+      ? t('Google 客户端已更换，请重新登录。') : (savedMessage + hint).trim());
     return true;
   } catch {
-    const msg = 'Google 配置没有保存。请重试。';
+    const msg = t('Google 配置没有保存。请重试。');
     if ($('#dlg-settings').open) {
       const feedback = $('#settings-msg');
       feedback.textContent = msg;
@@ -5577,15 +5645,15 @@ async function saveGoogleConfig(id, secret, previousId, savedMessage = '') {
 async function testSettings() {
   const msg = $('#settings-msg');
   const s = formSettings();
-  if (!s.key) { msg.textContent = '先填写 API Key。'; msg.className = 'form-msg bad'; return; }
-  msg.textContent = '正在发送测试请求…'; msg.className = 'form-msg';
+  if (!s.key) { msg.textContent = t('先填写 API Key。'); msg.className = 'form-msg bad'; return; }
+  msg.textContent = t('正在发送测试请求…'); msg.className = 'form-msg';
   const t0 = performance.now();
   try {
     await llm.testConnection(s);
-    msg.textContent = `✓ 连接正常（响应 ${Math.round(performance.now() - t0)}ms，模型：${s.model}）`; msg.className = 'form-msg ok';
+    msg.textContent = t('✓ 连接正常（响应 {0}ms，模型：{1}）', Math.round(performance.now() - t0), s.model); msg.className = 'form-msg ok';
   } catch (e) {
-    const reason = e instanceof llm.LlmError ? e.message : '未收到有效回复。请检查接口地址、模型名称和 API Key 后再测试。';
-    msg.textContent = `✗ 连接失败。${reason}`; msg.className = 'form-msg bad';
+    const reason = e instanceof llm.LlmError ? e.message : t('未收到有效回复。请检查接口地址、模型名称和 API Key 后再测试。');
+    msg.textContent = t('✗ 连接失败。{0}', reason); msg.className = 'form-msg bad';
   }
 }
 
@@ -5662,20 +5730,20 @@ function focusReviewAction(card) {
 
 function fmtInterval(card) {
   const ms = card.due - Date.now();
-  if (ms < 3600000) return `${Math.max(1, Math.round(ms / 60000))} 分钟后`;
+  if (ms < 3600000) return t('{0} 分钟后', Math.max(1, Math.round(ms / 60000)));
   const d = Math.round(ms / 86400000);
-  return `${Math.max(1, d)} 天后`;
+  return t('{0} 天后', Math.max(1, d));
 }
 
 function renderReview() {
   const total = state.vocab.size;
-  const returnLabel = '返回';
+  const returnLabel = t('返回');
   $('#btn-review-close').textContent = returnLabel;
   const left = Math.max(0, rv.queue.length - rv.i);
-  $('#review-stat').replaceChildren('待复习 ', number(left), ' · 已复习 ', number(rv.done), ' · 共收藏 ', number(total));
+  $('#review-stat').replaceChildren(t('待复习 '), number(left), t(' · 已复习 '), number(rv.done), t(' · 共收藏 '), number(total));
   if (!total) {
-    showReviewCard(h('div', { class: 'sheet flash pane-empty review-empty' }, h('h3', {}, '没有可复习的词'),
-      h('p', {}, '你还没有收藏任何词。去论文里框选并收藏几个，这里会按遗忘曲线安排复习。'),
+    showReviewCard(h('div', { class: 'sheet flash pane-empty review-empty' }, h('h3', {}, t('没有可复习的词')),
+      h('p', {}, t('你还没有收藏任何词。去论文里框选并收藏几个，这里会按遗忘曲线安排复习。')),
       h('div', {}, h('button', { class: 'btn primary', onclick: closeReview }, returnLabel))));
     return;
   }
@@ -5683,10 +5751,10 @@ function renderReview() {
     const now = Date.now();
     const next = [...state.vocab.values()].map(w => w.srs?.due || 0).filter(d => d > now).sort((a, b) => a - b)[0];
     const nextDate = next && new Date(next).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    showReviewCard(h('div', { class: 'sheet flash pane-empty review-empty' }, h('h3', {}, rv.done ? '今日复习已完成' : '当前没有到期的词'),
-      rv.done ? h('p', {}, `这一轮复习了 ${rv.done} 个词。`) : null,
-      nextDate ? h('p', {}, `下一个词将在 ${nextDate} 到期。`) : null,
-      h('div', { class: 'chips' }, h('button', { class: 'btn primary', onclick: closeReview }, returnLabel), h('button', { class: 'btn ghost', onclick: extraPractice }, '提前多练 10 个'))));
+    showReviewCard(h('div', { class: 'sheet flash pane-empty review-empty' }, h('h3', {}, rv.done ? t('今日复习已完成') : t('当前没有到期的词')),
+      rv.done ? h('p', {}, t('这一轮复习了 {0} 个词。', rv.done)) : null,
+      nextDate ? h('p', {}, t('下一个词将在 {0} 到期。', nextDate)) : null,
+      h('div', { class: 'chips' }, h('button', { class: 'btn primary', onclick: closeReview }, returnLabel), h('button', { class: 'btn ghost', onclick: extraPractice }, t('提前多练 10 个')))));
     return;
   }
   const rotator = h('div', { class: 'review-rotator' });
@@ -5707,22 +5775,22 @@ function reviewFace(w, flipped) {
     const toggle = flipped ? null : h('button', { class: 'btn link', style: 'margin-top:8px;font-size:12px', onclick: () => {
       rv.masked = !rv.masked;
       $$('mark', q).forEach(mark => mark.classList.toggle('masked', rv.masked));
-      toggle.textContent = rv.masked ? '显示句中原词' : '遮住句中原词';
-    } }, rv.masked ? '显示句中原词' : '遮住句中原词');
+      toggle.textContent = rv.masked ? t('显示句中原词') : t('遮住句中原词');
+    } }, rv.masked ? t('显示句中原词') : t('遮住句中原词'));
     card.append(h('div', { class: 'ctx' }, q, toggle));
   }
   if (flipped) {
     const back = h('div', { class: 'back' },
-      h('div', { class: 'card-sec' }, h('h3', {}, '释义'), h('p', {}, w.meaning || '这个词还没有释义，可在收藏词中打开所属论文后解析。')),
-      w.domain || w.domainExplain ? h('div', { class: 'card-sec' }, h('h3', {}, '所属领域'), w.domain ? h('span', { class: 'field-tag' }, w.domain) : null, h('p', {}, w.domainExplain || '')) : null,
-      w.role ? h('div', { class: 'card-sec' }, h('h3', {}, '本文作用'), h('p', {}, w.role)) : null);
+      h('div', { class: 'card-sec' }, h('h3', {}, t('释义')), h('p', {}, w.meaning || t('这个词还没有释义，可在收藏词中打开所属论文后解析。'))),
+      w.domain || w.domainExplain ? h('div', { class: 'card-sec' }, h('h3', {}, t('所属领域')), w.domain ? h('span', { class: 'field-tag' }, w.domain) : null, h('p', {}, w.domainExplain || '')) : null,
+      w.role ? h('div', { class: 'card-sec' }, h('h3', {}, t('本文作用')), h('p', {}, w.role)) : null);
     card.append(back);
     const c = w.srs || srs.newCard(0);
-    const labels = ['忘了', '模糊', '记得', '很熟'];
+    const labels = [t('忘了'), t('模糊'), t('记得'), t('很熟')];
     card.append(h('div', { class: 'actions' }, labels.map((l, g) => h('button', { class: 'btn ghost grade', onclick: () => grade(g) },
       h('span', {}, h('span', { class: 'kbd number' }, g + 1), ' ', l), h('small', {}, fmtInterval(srs.review(c, g)))))));
   } else {
-    card.append(h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: flipReview, 'aria-keyshortcuts': 'Space Enter' }, '显示解析 ',
+    card.append(h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: flipReview, 'aria-keyshortcuts': 'Space Enter' }, t('显示解析 '),
       h('span', { class: 'kbd', style: 'color:inherit;border-color:currentColor' }, 'Space'))));
   }
   return card;
@@ -5777,7 +5845,7 @@ async function grade(g) {
     rv.cosmos?.step();
     renderReview();
   } catch {
-    toast('复习评分未保存，请重试。');
+    toast(t('复习评分未保存，请重试。'));
   } finally { rv.grading = false; }
 }
 
@@ -5815,7 +5883,7 @@ function goHome({ scrollToShelf = false } = {}) {
   else if (state.paper) { resetReader(); positionHome({ scrollToShelf }); }
   else {
     showPage($('#empty'));
-    document.title = 'Marginalia · 页边';
+    document.title = t('Marginalia · 页边');
     if (!shelf.rendered) renderHome();
     else if ($('#shelf-rows').clientWidth !== shelf.width) paintShelfRows();
     positionHome({ scrollToShelf });
@@ -5919,14 +5987,14 @@ function paintDesk() {
       && desk.childElementCount) return;
   desk.dataset.signature = JSON.stringify([paper.id, paper.title, paper.authors, paper.progress, paperDiscipline(paper)]);
   const cover = h('span', { class: 'desk-cover' },
-    texElement('strong', {}, paper.title || '未命名论文'),
+    texElement('strong', {}, paper.title || t('未命名论文')),
     authorLine(paper) ? h('span', {}, authorLine(paper).split(/[,;；、，]/u, 1)[0]) : null,
     h('span', { class: 'desk-discipline' }, paperDiscipline(paper)));
   cover.style.setProperty('--spine-cloth', spineMetrics(paper).color);
   const button = h('button', { type: 'button', class: 'desk-book', onclick: () => openBook(paper, cover, { mode: 'desk' }) },
-    cover, h('span', { class: 'desk-caption' }, number(readPercent(paper)), h('span', {}, paperProgress(paper) > 0 ? '继续阅读' : '开始阅读')));
+    cover, h('span', { class: 'desk-caption' }, number(readPercent(paper)), h('span', {}, paperProgress(paper) > 0 ? t('继续阅读') : t('开始阅读'))));
   const focused = desk.contains(document.activeElement);
-  desk.replaceChildren(h('h2', {}, '案头'), button);
+  desk.replaceChildren(h('h2', {}, t('案头')), button);
   if (focused) button.focus({ preventScroll: true });
   if (!$('#empty').hidden && !finishBookReturn) staggerIn([button]);
 }
@@ -5942,14 +6010,14 @@ async function renderHome() {
   renderRecs();
 }
 
-const SOURCE_LABEL = { drive: 'Google Drive', arxiv: 'arXiv', url: '网页链接', local: '本地文件' };
+const SOURCE_LABEL = { drive: 'Google Drive', arxiv: 'arXiv', url: t('网页链接'), local: t('本地文件') };
 function sourceOf(p) {
   if (p.source?.type) return p.source;
   if (p.arxiv) return { type: 'arxiv', id: p.arxiv.id, url: p.sourceUrl || `https://arxiv.org/pdf/${p.arxiv.id}` };
   if (p.sourceUrl) return { type: 'url', url: p.sourceUrl };
   return { type: 'local', name: p.fileName };
 }
-const sourceLabel = p => sourceOf(p).via === 'openalex' ? 'OpenAlex' : SOURCE_LABEL[sourceOf(p).type] || '本地文件';
+const sourceLabel = p => sourceOf(p).via === 'openalex' ? 'OpenAlex' : SOURCE_LABEL[sourceOf(p).type] || t('本地文件');
 
 // ---------- Google account ----------
 const dbFor = user => 'marginalia-u-' + user.sub;
@@ -5993,9 +6061,9 @@ async function refreshAccount() {
 function loginHelp(st) {
   if (st.builtin) return null;
   return h('details', { class: 'login-help' },
-    h('summary', {}, '登录时看到「禁止访问…尚未完成 Google 验证流程」？'),
-    h('p', {}, '你的 Google Cloud 应用处于「测试」状态，只有测试用户能登录。打开「受众」页，在「测试用户」里点「+ Add users」，加上你的 Gmail 并保存，然后回来重新点登录。不需要提交验证。'),
-    h('button', { type: 'button', class: 'btn ghost sm', onclick: () => google.openOutside('https://console.cloud.google.com/auth/audience').catch(() => toast('无法打开浏览器，请手动访问 console.cloud.google.com/auth/audience。')) }, '打开「受众」页 ↗'));
+    h('summary', {}, t('登录时看到「禁止访问…尚未完成 Google 验证流程」？')),
+    h('p', {}, t('你的 Google Cloud 应用处于「测试」状态，只有测试用户能登录。打开「受众」页，在「测试用户」里点「+ Add users」，加上你的 Gmail 并保存，然后回来重新点登录。不需要提交验证。')),
+    h('button', { type: 'button', class: 'btn ghost sm', onclick: () => google.openOutside('https://console.cloud.google.com/auth/audience').catch(() => toast(t('无法打开浏览器，请手动访问 console.cloud.google.com/auth/audience。'))) }, t('打开「受众」页 ↗')));
 }
 
 // ---------- folder sync ----------
@@ -6024,10 +6092,10 @@ async function useSyncFolder(folder, { create = false } = {}) {
     Object.assign(state.folder, next, { typing: false });
     state.account.syncError = null;
     state.account.lastSync = null;
-    toast(`已开始用「${next.folder}」同步。在其他电脑上选同一个文件夹即可。`);
+    toast(t('已开始用「{0}」同步。在其他电脑上选同一个文件夹即可。', next.folder));
     runSync();
   } catch (e) {
-    toast(`无法使用这个文件夹：${e.message}`);
+    toast(t('无法使用这个文件夹：{0}', e.message));
   } finally {
     state.folder.busy = false;
     renderAccount();
@@ -6053,8 +6121,8 @@ async function stopFolderSync() {
   try {
     Object.assign(state.folder, await folderSync.setFolder(''));
     state.account.syncError = null;
-    toast('已停止文件夹同步。文件夹里的数据保持不变，本机数据也不受影响。');
-  } catch (e) { toast(`无法停止同步：${e.message}`); }
+    toast(t('已停止文件夹同步。文件夹里的数据保持不变，本机数据也不受影响。'));
+  } catch (e) { toast(t('无法停止同步：{0}', e.message)); }
   renderAccount();
   if (syncBackend() === 'google') scheduleSync(1000);
 }
@@ -6062,108 +6130,108 @@ async function stopFolderSync() {
 /** "刚刚" / "5 分钟前" / "3 小时前" / "12月4日 14:05" for a past timestamp. */
 function ago(at) {
   const s = Math.max(0, (Date.now() - at) / 1000);
-  if (s < 60) return '刚刚';
-  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
-  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+  if (s < 60) return t('刚刚');
+  if (s < 3600) return t('{0} 分钟前', Math.floor(s / 60));
+  if (s < 86400) return t('{0} 小时前', Math.floor(s / 3600));
   const d = new Date(at);
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return t('{0}月{1}日 {2}:{3}', d.getMonth() + 1, d.getDate(), String(d.getHours()).padStart(2, '0'), String(d.getMinutes()).padStart(2, '0'));
 }
 
 function folderBlock() {
   const fd = state.folder, acc = state.account;
-  const kicker = h('p', { class: 'label-caps' }, '同步文件夹');
+  const kicker = h('p', { class: 'label-caps' }, t('同步文件夹'));
   if (fd.folder) {
-    const line = !fd.available ? '找不到这个文件夹，请确认网盘客户端已启动'
-      : acc.syncing ? '正在同步…'
-      : acc.syncError ? '同步失败 · 点「立即同步」重试'
-      : acc.lastSync ? `上次同步：${ago(acc.lastSync)}` : '尚未同步';
+    const line = !fd.available ? t('找不到这个文件夹，请确认网盘客户端已启动')
+      : acc.syncing ? t('正在同步…')
+      : acc.syncError ? t('同步失败 · 点「立即同步」重试')
+      : acc.lastSync ? t('上次同步：{0}', ago(acc.lastSync)) : t('尚未同步');
     const keyBox = h('input', { type: 'checkbox', checked: folderKeyAllowed() || undefined, onchange: e => {
       localStorage.setItem(folderKeyPref, e.target.checked ? '1' : '0');
       touchAccountSettings('llm');
     } });
     return h('section', { class: 'folder-sync' }, kicker,
-      h('h3', {}, '正在用文件夹同步'),
+      h('h3', {}, t('正在用文件夹同步')),
       h('p', { class: 'folder-path', title: fd.folder }, fd.folder),
       h('p', { class: 'sync-line' + (acc.syncError || !fd.available ? ' bad' : '') }, line),
       acc.syncError ? h('p', { class: 'form-msg bad' }, acc.syncError) : null,
-      h('label', { class: 'check' }, keyBox, h('span', {}, '同时同步 API Key', h('small', {}, '会以明文写进这个文件夹，只在文件夹仅你自己可见时勾选。'))),
+      h('label', { class: 'check' }, keyBox, h('span', {}, t('同时同步 API Key'), h('small', {}, t('会以明文写进这个文件夹，只在文件夹仅你自己可见时勾选。')))),
       h('div', { class: 'row' },
-        h('button', { class: 'btn ghost', disabled: acc.syncing || undefined, onclick: () => runSync() }, acc.syncing ? '同步中…' : '立即同步'),
-        h('button', { class: 'btn link', onclick: pickSyncFolder }, '更换文件夹'),
-        h('button', { class: 'btn link', onclick: stopFolderSync }, '停止同步')));
+        h('button', { class: 'btn ghost', disabled: acc.syncing || undefined, onclick: () => runSync() }, acc.syncing ? t('同步中…') : t('立即同步')),
+        h('button', { class: 'btn link', onclick: pickSyncFolder }, t('更换文件夹')),
+        h('button', { class: 'btn link', onclick: stopFolderSync }, t('停止同步'))));
   }
   loadFolderSuggestions();
   const picks = (fd.suggest || []).slice(0, 3).map(item =>
     h('button', { type: 'button', class: 'folder-pick', disabled: fd.busy || undefined, onclick: () => useSyncFolder(item.folder, { create: true }) },
-      h('b', {}, `用 ${item.label} 同步`), h('small', {}, item.folder)));
+      h('b', {}, t('用 {0} 同步', item.label)), h('small', {}, item.folder)));
   const typing = fd.typing && h('form', { class: 'folder-type', onsubmit: e => {
     e.preventDefault();
     useSyncFolder($('#folder-path').value.trim(), { create: true });
   } },
-    h('input', { id: 'folder-path', class: 'input', placeholder: '例如 G:\\我的云端硬盘\\Marginalia', 'aria-label': '同步文件夹路径' }),
-    h('button', { class: 'btn primary', type: 'submit' }, '使用'));
+    h('input', { id: 'folder-path', class: 'input', placeholder: t('例如 G:\\我的云端硬盘\\Marginalia'), 'aria-label': t('同步文件夹路径') }),
+    h('button', { class: 'btn primary', type: 'submit' }, t('使用')));
   return h('section', { class: 'folder-sync' }, kicker,
-    h('h3', {}, '用网盘文件夹同步'),
-    h('p', {}, '选一个由 Google 云端硬盘、OneDrive、Dropbox 或 iCloud 同步的文件夹。书架、笔记、收藏词和 PDF 原文件会通过它同步到你的其他电脑，不需要登录。'),
+    h('h3', {}, t('用网盘文件夹同步')),
+    h('p', {}, t('选一个由 Google 云端硬盘、OneDrive、Dropbox 或 iCloud 同步的文件夹。书架、笔记、收藏词和 PDF 原文件会通过它同步到你的其他电脑，不需要登录。')),
     picks.length ? h('div', { class: 'folder-picks' }, ...picks) : null,
     typing || null,
-    h('div', { class: 'row' }, h('button', { class: 'btn ghost', disabled: fd.busy || undefined, onclick: pickSyncFolder }, picks.length ? '选择其他文件夹…' : '选择文件夹…')));
+    h('div', { class: 'row' }, h('button', { class: 'btn ghost', disabled: fd.busy || undefined, onclick: pickSyncFolder }, picks.length ? t('选择其他文件夹…') : t('选择文件夹…'))));
 }
 
 function renderAccount() {
   const acc = state.account, st = acc.status || {};
   const card = $('#account-card');
-  const kicker = h('p', { class: 'label-caps' }, 'Google 账号');
+  const kicker = h('p', { class: 'label-caps' }, t('Google 账号'));
   let body;
   if (acc.waiting) {
-    body = [h('h3', {}, '等待浏览器授权…'),
+    body = [h('h3', {}, t('等待浏览器授权…')),
       h('p', {}, window.marginaliaApp
-        ? '授权完成后会自动回到 Marginalia。如果浏览器没有弹出，可以重新打开。'
-        : '授权完成后切回这个页面即可，会自动更新。如果浏览器没有弹出，可以重新打开。'),
+        ? t('授权完成后会自动回到 Marginalia。如果浏览器没有弹出，可以重新打开。')
+        : t('授权完成后切回这个页面即可，会自动更新。如果浏览器没有弹出，可以重新打开。')),
       h('div', { class: 'row' },
-        h('button', { class: 'btn ghost', onclick: reopenLogin }, '重新打开授权页'),
-        h('button', { class: 'btn link', onclick: () => cancelLogin() }, '取消登录'))];
+        h('button', { class: 'btn ghost', onclick: reopenLogin }, t('重新打开授权页')),
+        h('button', { class: 'btn link', onclick: () => cancelLogin() }, t('取消登录')))];
   } else if (st.unavailable) {
-    body = [h('h3', {}, '本地服务不支持 Google 登录'), h('p', {}, '请用最新版 Marginalia 启动后再试。书架与收藏词仍保存在这台电脑。')];
+    body = [h('h3', {}, t('本地服务不支持 Google 登录')), h('p', {}, t('请用最新版 Marginalia 启动后再试。书架与收藏词仍保存在这台电脑。'))];
   } else if (!st.configured) {
-    body = [h('h3', {}, '当前为访客模式'),
-      h('p', {}, '书架与收藏词目前只保存在这台电脑。登录 Google 后，可同步到你自己的 Drive 应用数据区，也能直接导入 Drive 里的 PDF。'),
+    body = [h('h3', {}, t('当前为访客模式')),
+      h('p', {}, t('书架与收藏词目前只保存在这台电脑。登录 Google 后，可同步到你自己的 Drive 应用数据区，也能直接导入 Drive 里的 PDF。')),
       googleButton(openGoogleSetup),
-      h('p', { class: 'hint' }, '第一次使用需要约 5 分钟的一次性设置，之后一键登录。')];
+      h('p', { class: 'hint' }, t('第一次使用需要约 5 分钟的一次性设置，之后一键登录。'))];
   } else if (st.signedIn) {
     const u = st.user || {};
     const avatar = u.picture
       ? h('img', { class: 'avatar', src: u.picture, alt: '', referrerpolicy: 'no-referrer', onerror: e => e.target.replaceWith(h('span', { class: 'avatar' }, (u.email || '?')[0].toUpperCase())) })
       : h('span', { class: 'avatar' }, (u.email || '?')[0].toUpperCase());
-    const line = acc.syncing ? '正在同步到 Google Drive…'
-      : acc.syncError ? '同步失败 · 点下方「立即同步」重试'
-      : acc.lastSync ? `上次同步：${ago(acc.lastSync)}` : '尚未同步';
+    const line = acc.syncing ? t('正在同步到 Google Drive…')
+      : acc.syncError ? t('同步失败 · 点下方「立即同步」重试')
+      : acc.lastSync ? t('上次同步：{0}', ago(acc.lastSync)) : t('尚未同步');
     body = [h('div', { class: 'who' }, avatar, h('span', { class: 'id' },
         u.name ? h('b', {}, u.name) : null, h('span', { class: 'email', title: u.email }, u.email))),
       h('p', { class: 'sync-line' + (acc.syncError ? ' bad' : '') }, line),
       acc.syncError ? h('p', { class: 'form-msg bad' }, acc.syncError) : null,
       h('div', { class: 'row' },
-        h('button', { class: 'btn ghost', disabled: acc.syncing, onclick: () => runSync() }, acc.syncing ? '同步中…' : '立即同步'),
-        h('button', { class: 'btn link', onclick: doLogout }, '退出登录'))];
+        h('button', { class: 'btn ghost', disabled: acc.syncing, onclick: () => runSync() }, acc.syncing ? t('同步中…') : t('立即同步')),
+        h('button', { class: 'btn link', onclick: doLogout }, t('退出登录')))];
   } else if (acc.expired && acc.lastUser) {
-    body = [h('h3', {}, 'Google 登录已过期'),
-      h('p', {}, `云同步已暂停。这里显示的是 ${acc.lastUser.email} 的书架；重新登录即可恢复同步和 Drive 导入，本地修改不会丢失。`),
+    body = [h('h3', {}, t('Google 登录已过期')),
+      h('p', {}, t('云同步已暂停。这里显示的是 {0} 的书架；重新登录即可恢复同步和 Drive 导入，本地修改不会丢失。', acc.lastUser.email)),
       h('div', { class: 'row' },
-        h('button', { class: 'btn ghost', onclick: startLogin }, '重新登录'),
-        h('button', { class: 'btn link', onclick: doLogout }, '切换为访客'))];
+        h('button', { class: 'btn ghost', onclick: startLogin }, t('重新登录')),
+        h('button', { class: 'btn link', onclick: doLogout }, t('切换为访客')))];
   } else {
-    body = [h('h3', {}, '当前为访客模式'),
-      h('p', {}, '书架与收藏词目前只保存在这台电脑。登录 Google 后，数据会自动同步到你的 Drive 应用数据区，不经过第三方服务器。'),
+    body = [h('h3', {}, t('当前为访客模式')),
+      h('p', {}, t('书架与收藏词目前只保存在这台电脑。登录 Google 后，数据会自动同步到你的 Drive 应用数据区，不经过第三方服务器。')),
       googleButton(startLogin),
       loginHelp(st)];
   }
   const google = h('details', { class: 'google-alt', open: st.signedIn || acc.waiting || acc.expired || undefined },
-    h('summary', {}, state.folder.folder ? 'Google 账号（已改用文件夹同步）' : '或者用 Google 账号同步'),
-    state.folder.folder && st.signedIn ? h('p', { class: 'hint' }, '设置了同步文件夹后，Google Drive 云同步暂停；仍可从 Drive 导入 PDF。') : null,
+    h('summary', {}, state.folder.folder ? t('Google 账号（已改用文件夹同步）') : t('或者用 Google 账号同步')),
+    state.folder.folder && st.signedIn ? h('p', { class: 'hint' }, t('设置了同步文件夹后，Google Drive 云同步暂停；仍可从 Drive 导入 PDF。')) : null,
     kicker, ...[body].flat().filter(Boolean));
   card.replaceChildren(folderBlock(), google);
-  $('#btn-account').textContent = state.folder.folder ? '同步'
-    : st.signedIn ? st.user?.name || st.user?.email || 'Google 账号' : acc.expired ? '登录过期' : '同步';
+  $('#btn-account').textContent = state.folder.folder ? t('同步')
+    : st.signedIn ? st.user?.name || st.user?.email || t('Google 账号') : acc.expired ? t('登录过期') : t('同步');
   renderSyncBadge();
   if ($('#dlg-import').open && !$('#ipane-drive').hidden) renderDrivePane({ reload: false });
 }
@@ -6173,19 +6241,19 @@ function renderSyncBadge() {
   const b = $('#btn-sync');
   let s, ico, lbl, tip;
   const fd = state.folder.folder;
-  if (fd && acc.syncing) { s = 'syncing'; ico = '↻'; lbl = '同步中'; tip = `正在与同步文件夹 ${fd} 同步…`; }
-  else if (fd && (acc.syncError || !state.folder.available)) { s = 'error'; ico = '✕'; lbl = '同步失败'; tip = `${acc.syncError || '找不到同步文件夹'}。点击立即重试。`; }
-  else if (fd && acc.lastSync) { s = 'ok'; ico = '✓'; lbl = '已同步'; tip = `已同步到文件夹 ${fd} · 上次同步：${ago(acc.lastSync)}（点击立即同步）`; }
-  else if (fd) { s = 'off'; ico = '○'; lbl = '尚未同步'; tip = `同步文件夹：${fd}（点击立即同步）`; }
-  else if (st.signedIn && acc.syncing) { s = 'syncing'; ico = '↻'; lbl = '同步中'; tip = '正在与 Google Drive 同步书架、评注与收藏词…'; }
-  else if (st.signedIn && acc.syncError) { s = 'error'; ico = '✕'; lbl = '同步失败'; tip = `上次同步失败：${acc.syncError}。点击立即重试。`; }
-  else if (st.signedIn && acc.lastSync) { s = 'ok'; ico = '✓'; lbl = '已同步'; tip = `已同步到 Google Drive · 上次同步：${ago(acc.lastSync)}（点击立即同步）`; }
-  else if (st.signedIn) { s = 'off'; ico = '○'; lbl = '尚未同步'; tip = '已登录 Google · 尚未同步（点击立即同步）'; }
-  else if (acc.expired) { s = 'error'; ico = '✕'; lbl = '登录过期'; tip = 'Google 登录已过期，云同步已暂停。点击打开 Google 账号重新登录。'; }
-  else { s = 'off'; ico = '○'; lbl = '未同步'; tip = '数据目前只保存在这台电脑。点击选择一个网盘文件夹来同步。'; }
+  if (fd && acc.syncing) { s = 'syncing'; ico = '↻'; lbl = t('同步中'); tip = t('正在与同步文件夹 {0} 同步…', fd); }
+  else if (fd && (acc.syncError || !state.folder.available)) { s = 'error'; ico = '✕'; lbl = t('同步失败'); tip = t('{0}。点击立即重试。', acc.syncError || t('找不到同步文件夹')); }
+  else if (fd && acc.lastSync) { s = 'ok'; ico = '✓'; lbl = t('已同步'); tip = t('已同步到文件夹 {0} · 上次同步：{1}（点击立即同步）', fd, ago(acc.lastSync)); }
+  else if (fd) { s = 'off'; ico = '○'; lbl = t('尚未同步'); tip = t('同步文件夹：{0}（点击立即同步）', fd); }
+  else if (st.signedIn && acc.syncing) { s = 'syncing'; ico = '↻'; lbl = t('同步中'); tip = t('正在与 Google Drive 同步书架、评注与收藏词…'); }
+  else if (st.signedIn && acc.syncError) { s = 'error'; ico = '✕'; lbl = t('同步失败'); tip = t('上次同步失败：{0}。点击立即重试。', acc.syncError); }
+  else if (st.signedIn && acc.lastSync) { s = 'ok'; ico = '✓'; lbl = t('已同步'); tip = t('已同步到 Google Drive · 上次同步：{0}（点击立即同步）', ago(acc.lastSync)); }
+  else if (st.signedIn) { s = 'off'; ico = '○'; lbl = t('尚未同步'); tip = t('已登录 Google · 尚未同步（点击立即同步）'); }
+  else if (acc.expired) { s = 'error'; ico = '✕'; lbl = t('登录过期'); tip = t('Google 登录已过期，云同步已暂停。点击打开 Google 账号重新登录。'); }
+  else { s = 'off'; ico = '○'; lbl = t('未同步'); tip = t('数据目前只保存在这台电脑。点击选择一个网盘文件夹来同步。'); }
   b.dataset.state = s;
   b.title = tip;
-  b.setAttribute('aria-label', `${lbl}。${tip}`);
+  b.setAttribute('aria-label', t('{0}。{1}', lbl, tip));
   $('.ico', b).textContent = ico;
   $('.lbl', b).textContent = lbl;
 }
@@ -6199,7 +6267,7 @@ function onSyncBadge() {
 
 // Standard "Sign in with Google" button (Google brand guidelines: white, multicolour G).
 const G_LOGO = '<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.650z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.190C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
-function googleButton(onclick, label = '使用 Google 账号登录') {
+function googleButton(onclick, label = t('使用 Google 账号登录')) {
   const b = h('button', { type: 'button', class: 'gsi-btn', onclick });
   b.innerHTML = G_LOGO;
   b.append(h('span', {}, label));
@@ -6212,7 +6280,7 @@ function openGoogleSetup() {
   if ($('#dlg-import').open) closeDialog($('#dlg-import'));
   $('#form-gsetup').reset();
   $('#form-gsetup').csecret.type = 'password';
-  $('#gsetup-reveal').textContent = '显示';
+  $('#gsetup-reveal').textContent = t('显示');
   $('#gsetup-msg').textContent = '';
   showGStep(1);
   showDialog($('#dlg-gsetup'));
@@ -6246,14 +6314,14 @@ function gsetupMsg(text, tone = '') {
 }
 async function loadClientFile(file) {
   if (!file) return;
-  if (file.size > 64 * 1024) { gsetupMsg('这个文件太大，不像 Google 下载的凭据 JSON。', 'bad'); return; }
+  if (file.size > 64 * 1024) { gsetupMsg(t('这个文件太大，不像 Google 下载的凭据 JSON。'), 'bad'); return; }
   const c = readClientJson(await file.text());
-  if (!c) { gsetupMsg('没有在文件里找到客户端 ID。请确认下载的是 OAuth 客户端的 JSON（client_secret_….json）。', 'bad'); return; }
+  if (!c) { gsetupMsg(t('没有在文件里找到客户端 ID。请确认下载的是 OAuth 客户端的 JSON（client_secret_….json）。'), 'bad'); return; }
   const f = $('#form-gsetup');
   f.cid.value = c.id;
   f.csecret.value = c.secret;
-  if (c.web) gsetupMsg('这是「Web 应用」类型的凭据，登录可能失败。请改建「桌面应用」类型。', 'bad');
-  else gsetupMsg('已读取客户端 ID 和密钥，点「保存并登录」即可。', 'ok');
+  if (c.web) gsetupMsg(t('这是「Web 应用」类型的凭据，登录可能失败。请改建「桌面应用」类型。'), 'bad');
+  else gsetupMsg(t('已读取客户端 ID 和密钥，点「保存并登录」即可。'), 'ok');
 }
 function bindGoogleSetup() {
   const f = $('#form-gsetup');
@@ -6262,7 +6330,7 @@ function bindGoogleSetup() {
     if (gsetup.step === 4) saveGoogleSetup();
   });
   $$('#form-gsetup [data-open]').forEach(b => {
-    b.onclick = () => google.openOutside(b.dataset.open).catch(() => toast('无法打开浏览器，请手动访问 console.cloud.google.com。'));
+    b.onclick = () => google.openOutside(b.dataset.open).catch(() => toast(t('无法打开浏览器，请手动访问 console.cloud.google.com。')));
   });
   $('#gsetup-prev').onclick = () => showGStep(Math.max(1, gsetup.step - 1));
   $('#gsetup-next').onclick = () => showGStep(Math.min(4, gsetup.step + 1));
@@ -6278,13 +6346,13 @@ function bindGoogleSetup() {
     if (!c) return;
     e.preventDefault();
     f.cid.value = c.id; f.csecret.value = c.secret;
-    if (c.web) gsetupMsg('这是「Web 应用」类型的凭据，登录可能失败。请改建「桌面应用」类型。', 'bad');
-    else gsetupMsg('已从粘贴的 JSON 自动填入客户端 ID 和密钥。', 'ok');
+    if (c.web) gsetupMsg(t('这是「Web 应用」类型的凭据，登录可能失败。请改建「桌面应用」类型。'), 'bad');
+    else gsetupMsg(t('已从粘贴的 JSON 自动填入客户端 ID 和密钥。'), 'ok');
   });
   $('#gsetup-reveal').onclick = () => {
     const show = f.csecret.type === 'password';
     f.csecret.type = show ? 'text' : 'password';
-    $('#gsetup-reveal').textContent = show ? '隐藏' : '显示';
+    $('#gsetup-reveal').textContent = show ? t('隐藏') : t('显示');
   };
   $('#btn-open-gsetup').onclick = () => { closeDialog($('#dlg-settings')); openGoogleSetup(); };
   async function saveGoogleSetup() {
@@ -6292,11 +6360,11 @@ function bindGoogleSetup() {
     if (btn.disabled || f.closest('dialog').inert) return;
     const id = f.cid.value.trim(), secret = f.csecret.value.trim();
     if (!id.endsWith('.apps.googleusercontent.com')) {
-      gsetupMsg('客户端 ID 应以 .apps.googleusercontent.com 结尾，请检查是否复制完整。', 'bad'); f.cid.focus(); return;
+      gsetupMsg(t('客户端 ID 应以 .apps.googleusercontent.com 结尾，请检查是否复制完整。'), 'bad'); f.cid.focus(); return;
     }
-    if (!secret) { gsetupMsg('还差客户端密钥（GOCSPX- 开头）。', 'bad'); f.csecret.focus(); return; }
+    if (!secret) { gsetupMsg(t('还差客户端密钥（GOCSPX- 开头）。'), 'bad'); f.csecret.focus(); return; }
     btn.disabled = true;
-    gsetupMsg('正在保存…');
+    gsetupMsg(t('正在保存…'));
     try {
       await google.saveConfig(id, secret);
       state.account.status = await google.status();
@@ -6304,7 +6372,7 @@ function bindGoogleSetup() {
       renderAccount();
       startLogin();
     } catch {
-      gsetupMsg('保存失败：本地服务没有响应。请重启 Marginalia 后再试。', 'bad');
+      gsetupMsg(t('保存失败：本地服务没有响应。请重启 Marginalia 后再试。'), 'bad');
     } finally { btn.disabled = false; }
   }
 }
@@ -6314,12 +6382,12 @@ function openGoogleSettings() {
   openSettings({ google: true });
 }
 
-const settingsAction = () => ({ label: '打开 API 设置', run: openGoogleSettings });
-const cancelledLogin = '已取消 Google 登录，当前仍为访客模式。';
-const expiredLogin = 'Google 登录已过期，云同步已暂停。请重新登录以恢复同步和 Drive 导入。';
+const settingsAction = () => ({ label: t('打开 API 设置'), run: openGoogleSettings });
+const cancelledLogin = t('已取消 Google 登录，当前仍为访客模式。');
+const expiredLogin = t('Google 登录已过期，云同步已暂停。请重新登录以恢复同步和 Drive 导入。');
 
 function showLoginFailure(reason) {
-  toast(`Google 登录失败（${reason}）。请检查网络连接，或打开「API 设置」核对客户端 ID 与密钥后重试。`, settingsAction());
+  toast(t('Google 登录失败（{0}）。请检查网络连接，或打开「API 设置」核对客户端 ID 与密钥后重试。', reason), settingsAction());
 }
 
 async function startLogin() {
@@ -6342,7 +6410,7 @@ async function startLogin() {
     if (acc.loginAttempt !== attempt) return;
     stopLogin();
     renderAccount();
-    showLoginFailure('无法发起授权');
+    showLoginFailure(t('无法发起授权'));
   }
 }
 
@@ -6350,7 +6418,7 @@ async function reopenLogin() {
   const { loginUrl } = state.account;
   if (!loginUrl) return;
   try { await google.openOutside(loginUrl); }
-  catch { toast('无法打开浏览器。请点击「重新打开授权页」重试。'); }
+  catch { toast(t('无法打开浏览器。请点击「重新打开授权页」重试。')); }
 }
 
 function pollLogin(attempt) {
@@ -6361,7 +6429,7 @@ function pollLogin(attempt) {
     if (Date.now() - attempt.started >= 10 * 60 * 1000) {
       stopLogin();
       renderAccount();
-      toast('Google 登录已超时，请重新点击「使用 Google 账号登录」。');
+      toast(t('Google 登录已超时，请重新点击「使用 Google 账号登录」。'));
       return;
     }
     if (checking) return;
@@ -6394,7 +6462,7 @@ function stopLogin() {
 function cancelLogin() {
   stopLogin();
   renderAccount();
-  toast(state.account.expired ? '已取消 Google 登录，云同步仍处于暂停状态。' : cancelledLogin);
+  toast(state.account.expired ? t('已取消 Google 登录，云同步仍处于暂停状态。') : cancelledLogin);
 }
 
 async function countDatabase(name) {
@@ -6429,7 +6497,7 @@ async function onSignedIn(st) {
       if (state.paper?.id === resumePdf) setView('pdf');
     }
   }
-  toast(`已登录 ${user.email}，正在同步书架与收藏词。`);
+  toast(t('已登录 {0}，正在同步书架与收藏词。', user.email));
   runSync({ quiet: true });
 }
 
@@ -6439,12 +6507,12 @@ async function offerGuestMerge(user, guest) {
   if (localStorage.getItem(mergedKey)) return;
   guest ??= await countDatabase('marginalia').catch(() => ({ papers: 0, words: 0 }));
   if (guest.papers || guest.words) {
-    const ok = await confirmDlg('合并访客书架到这个账号？',
-      `访客模式下已有 ${guest.papers} 篇论文和 ${guest.words} 个收藏词。并入 ${user.email} 后，这些内容会一起同步到你的 Google Drive；暂不合并则会留在访客模式，退出登录后仍可查看。`,
-      '并入账号', '暂不合并', { tone: 'primary' });
+    const ok = await confirmDlg(t('合并访客书架到这个账号？'),
+      t('访客模式下已有 {0} 篇论文和 {1} 个收藏词。并入 {2} 后，这些内容会一起同步到你的 Google Drive；暂不合并则会留在访客模式，退出登录后仍可查看。', guest.papers, guest.words, user.email),
+      t('并入账号'), t('暂不合并'), { tone: 'primary' });
     if (ok) {
       const n = await rawStore.mergeFromDatabase('marginalia');
-      toast(`已将 ${n.papers} 篇论文和 ${n.words} 个收藏词并入 ${user.email}。`);
+      toast(t('已将 {0} 篇论文和 {1} 个收藏词并入 {2}。', n.papers, n.words, user.email));
     }
   }
   localStorage.setItem(mergedKey, '1');
@@ -6462,9 +6530,9 @@ async function doLogout() {
     catch {
       if (acc.status?.signedIn) {
         if ($('#dlg-settings').open) {
-          $('#settings-msg').textContent = '退出 Google 登录失败。请重试。';
+          $('#settings-msg').textContent = t('退出 Google 登录失败。请重试。');
           $('#settings-msg').className = 'form-msg bad';
-        } else toast('退出 Google 登录失败。请重试。');
+        } else toast(t('退出 Google 登录失败。请重试。'));
         return false;
       }
     }
@@ -6478,7 +6546,7 @@ async function doLogout() {
     localStorage.removeItem('marginalia.lastUser');
     useAccountDb('marginalia');
     await reloadLibrary();
-    toast(email ? `已退出 ${email}，当前已切换为访客书架。` : '已切换为访客书架。');
+    toast(email ? t('已退出 {0}，当前已切换为访客书架。', email) : t('已切换为访客书架。'));
     return true;
   } finally {
     acc.signingOut = false;
@@ -6508,10 +6576,10 @@ function scheduleSync(delay = 5000) {
 }
 
 function syncMessage(e, backend = 'google') {
-  if (backend === 'folder') return e.message?.replace(/[。！!？?]+$/, '') || '无法读写同步文件夹';
-  if (e.status === 0) return '无法连接 Google Drive';
-  if (e.status === 403 || e.status === 429 || e.status === 507) return 'Google Drive 暂时限流或空间不足';
-  return e.message?.replace(/[。！!？?]+$/, '') || '暂时无法完成同步';
+  if (backend === 'folder') return e.message?.replace(/[。！!？?]+$/, '') || t('无法读写同步文件夹');
+  if (e.status === 0) return t('无法连接 Google Drive');
+  if (e.status === 403 || e.status === 429 || e.status === 507) return t('Google Drive 暂时限流或空间不足');
+  return e.message?.replace(/[。！!？?]+$/, '') || t('暂时无法完成同步');
 }
 
 async function handleAuthExpired() {
@@ -6524,7 +6592,7 @@ async function handleAuthExpired() {
   resetDrive();
   renderAccount();
   await refreshAccount();
-  if (acc.expired && !acc.signingOut) toast(expiredLogin, { label: '重新登录', run: startLogin });
+  if (acc.expired && !acc.signingOut) toast(expiredLogin, { label: t('重新登录'), run: startLogin });
 }
 
 async function runSync({ quiet = false } = {}) {
@@ -6568,7 +6636,7 @@ async function runSync({ quiet = false } = {}) {
       refreshApiState();
       if (!state.paper) renderRecs();
       if (state.paper && !state.paper.analysis) renderNotes();
-      if (!quiet || (!hadKey && llm.hasKey())) toast(backend === 'folder' ? '已从同步文件夹取回 API 设置、研究兴趣和书架分类。' : '已从 Google 账号同步 API 设置、研究兴趣和文件夹。');
+      if (!quiet || (!hadKey && llm.hasKey())) toast(backend === 'folder' ? t('已从同步文件夹取回 API 设置、研究兴趣和书架分类。') : t('已从 Google 账号同步 API 设置、研究兴趣和文件夹。'));
     }
     const current = state.paper;
     if (current && (current.trial || res.files.downloaded)) {
@@ -6619,7 +6687,7 @@ async function runSync({ quiet = false } = {}) {
       await refreshShelfCount();
       if (!state.paper) await renderHome();
     }
-    if (!quiet && !signal.aborted) toast(backend === 'folder' ? '已同步到文件夹' : '已同步到 Google Drive');
+    if (!quiet && !signal.aborted) toast(backend === 'folder' ? t('已同步到文件夹') : t('已同步到 Google Drive'));
   } catch (e) {
     if (signal.aborted || rawStore.currentDatabase() !== db) return;
     if (e.status === 401 && backend === 'google') {
@@ -6627,11 +6695,11 @@ async function runSync({ quiet = false } = {}) {
     } else {
       acc.syncError = syncMessage(e, backend);
       if (!quiet) {
-        const next = backend === 'folder' ? '请确认网盘客户端已启动、文件夹还在，然后点「立即同步」重试。'
-          : e.status === 0 ? '恢复网络后点「立即同步」重试。'
-          : e.status === 403 || e.status === 429 || e.status === 507 ? '请检查 Drive 空间后重试。'
-          : '请稍后点「立即同步」重试。';
-        toast(`同步失败：${acc.syncError}。本地修改已保留，${next}`, { label: '立即同步', run: () => runSync() });
+        const next = backend === 'folder' ? t('请确认网盘客户端已启动、文件夹还在，然后点「立即同步」重试。')
+          : e.status === 0 ? t('恢复网络后点「立即同步」重试。')
+          : e.status === 403 || e.status === 429 || e.status === 507 ? t('请检查 Drive 空间后重试。')
+          : t('请稍后点「立即同步」重试。');
+        toast(t('同步失败：{0}。本地修改已保留，{1}', acc.syncError, next), { label: t('立即同步'), run: () => runSync() });
       }
     }
   } finally {
@@ -6645,13 +6713,13 @@ async function runSync({ quiet = false } = {}) {
 
 function requestStatus(message, ctl) {
   const elapsed = h('span', { class: 'hint' });
-  const cancel = h('button', { type: 'button', class: 'btn link', hidden: true, onclick: () => ctl.abort() }, '取消');
+  const cancel = h('button', { type: 'button', class: 'btn link', hidden: true, onclick: () => ctl.abort() }, t('取消'));
   const el = h('div', { class: 'request-status' }, h('span', { role: 'status' }, message), elapsed, cancel);
   const start = Date.now();
   const timer = setInterval(() => {
     const seconds = Math.floor((Date.now() - start) / 1000);
     if (seconds < 10) return;
-    elapsed.textContent = `已用时 ${seconds}s`;
+    elapsed.textContent = t('已用时 {0}s', seconds);
     cancel.hidden = false;
   }, 500);
   const stop = () => clearInterval(timer);
@@ -6671,14 +6739,14 @@ function showMissingPdf(src, box) {
   const local = src.type === 'local';
   const expired = state.account.expired;
   box.replaceChildren(h('div', { class: 'pane-empty pdf-missing' },
-    h('h3', {}, '这台电脑上没有原版 PDF'),
+    h('h3', {}, t('这台电脑上没有原版 PDF')),
     h('p', {}, local
-      ? '这篇论文是在另一台电脑通过本地文件导入的。云同步包含目录、重排正文、评注和收藏词，不上传本地原版 PDF。你可以继续阅读重排正文，或改从 Google Drive / arXiv 导入以在多台电脑自动获取原版 PDF。'
-      : expired ? '这篇论文来自 Google Drive。重新登录后会自动重新获取原版 PDF。'
-        : '这篇论文来自 Google Drive。使用 Google 账号登录后会自动重新获取原版 PDF。'),
+      ? t('这篇论文是在另一台电脑通过本地文件导入的。云同步包含目录、重排正文、评注和收藏词，不上传本地原版 PDF。你可以继续阅读重排正文，或改从 Google Drive / arXiv 导入以在多台电脑自动获取原版 PDF。')
+      : expired ? t('这篇论文来自 Google Drive。重新登录后会自动重新获取原版 PDF。')
+        : t('这篇论文来自 Google Drive。使用 Google 账号登录后会自动重新获取原版 PDF。')),
     h('div', { class: 'request-status' },
-      local ? null : expired ? h('button', { class: 'btn ghost', onclick: startLogin }, '重新登录') : googleButton(startLogin),
-      h('button', { class: local ? 'btn ghost' : 'btn link', onclick: () => setView('flow') }, '切回重排正文'))));
+      local ? null : expired ? h('button', { class: 'btn ghost', onclick: startLogin }, t('重新登录')) : googleButton(startLogin),
+      h('button', { class: local ? 'btn ghost' : 'btn link', onclick: () => setView('flow') }, t('切回重排正文')))));
 }
 
 async function fetchMissingPdf(paper, box) {
@@ -6691,7 +6759,7 @@ async function fetchMissingPdf(paper, box) {
   stopPdfFetch();
   const ctl = state.pdfFetch = new AbortController();
   const { signal } = ctl;
-  const activity = requestStatus(`正在从 ${sourceLabel(paper)} 重新获取原版 PDF…`, ctl);
+  const activity = requestStatus(t('正在从 {0} 重新获取原版 PDF…', sourceLabel(paper)), ctl);
   activity.el.classList.add('pdf-loading');
   box.replaceChildren(activity.el);
   try {
@@ -6717,11 +6785,11 @@ async function fetchMissingPdf(paper, box) {
       await handleAuthExpired();
       if (state.pdfFetch === ctl) showMissingPdf(src, box);
     } else {
-      const msg = signal.aborted ? '已取消获取原版 PDF。'
-        : `未能自动获取原版 PDF（${e.message}）。重排正文与评注仍可正常阅读，你也可以稍后重试。`;
+      const msg = signal.aborted ? t('已取消获取原版 PDF。')
+        : t('未能自动获取原版 PDF（{0}）。重排正文与评注仍可正常阅读，你也可以稍后重试。', e.message);
       box.replaceChildren(h('div', { class: 'pdf-loading' },
-        renderIssue({ msg, action: ['重试获取', renderPdfView] }),
-        h('button', { class: 'btn ghost sm', onclick: () => setView('flow') }, '切回重排正文')));
+        renderIssue({ msg, action: [t('重试获取'), renderPdfView] }),
+        h('button', { class: 'btn ghost sm', onclick: () => setView('flow') }, t('切回重排正文'))));
     }
     return false;
   } finally {
@@ -6746,23 +6814,23 @@ function renderDrivePane({ reload = false } = {}) {
   const gate = (title, text, ...actions) => pane.replaceChildren(h('div', { class: 'pane-empty' },
     h('h3', {}, title), h('p', {}, text), actions.length ? h('div', { class: 'request-status' },
       actions.map((a, i) => a instanceof Node ? a : h('button', { type: 'button', class: i ? 'btn link' : 'btn ghost', onclick: a[1] }, a[0]))) : null));
-  if (acc.waiting) return gate('等待浏览器授权…', '已在浏览器打开 Google 登录页。授权完成后，这里会自动列出你的 PDF。',
-    ['重新打开授权页', reopenLogin], ['取消登录', cancelLogin]);
-  if (st.unavailable) return gate('本地服务不支持 Google 登录', '请用最新版 Marginalia 启动后再试。');
-  if (!st.configured) return gate('使用 Google 账号导入 Drive 论文', '登录后可直接选取你 Google Drive 里的 PDF，并在多台电脑同步。首次使用需按向导完成一次配置。', googleButton(openGoogleSetup));
-  if (acc.expired) return gate('Google 登录已过期', '重新登录后即可继续导入 Drive 里的论文。', ['重新登录', startLogin]);
-  if (!st.signedIn) return gate('登录后即可导入 Drive 里的论文', '登录 Google 账号后，可直接选取你的 Drive PDF，换电脑时也能自动重新获取原版 PDF。', googleButton(startLogin));
+  if (acc.waiting) return gate(t('等待浏览器授权…'), t('已在浏览器打开 Google 登录页。授权完成后，这里会自动列出你的 PDF。'),
+    [t('重新打开授权页'), reopenLogin], [t('取消登录'), cancelLogin]);
+  if (st.unavailable) return gate(t('本地服务不支持 Google 登录'), t('请用最新版 Marginalia 启动后再试。'));
+  if (!st.configured) return gate(t('使用 Google 账号导入 Drive 论文'), t('登录后可直接选取你 Google Drive 里的 PDF，并在多台电脑同步。首次使用需按向导完成一次配置。'), googleButton(openGoogleSetup));
+  if (acc.expired) return gate(t('Google 登录已过期'), t('重新登录后即可继续导入 Drive 里的论文。'), [t('重新登录'), startLogin]);
+  if (!st.signedIn) return gate(t('登录后即可导入 Drive 里的论文'), t('登录 Google 账号后，可直接选取你的 Drive PDF，换电脑时也能自动重新获取原版 PDF。'), googleButton(startLogin));
 
   if (!$('#drive-q', pane)) {
     reload = true;
-    const q = h('input', { class: 'input', id: 'drive-q', type: 'search', placeholder: '搜索 Drive 中的 PDF 文件名…', 'aria-label': '搜索 Drive 中的 PDF', autocomplete: 'off', value: drive.q });
+    const q = h('input', { class: 'input', id: 'drive-q', type: 'search', placeholder: t('搜索 Drive 中的 PDF 文件名…'), 'aria-label': t('搜索 Drive 中的 PDF'), autocomplete: 'off', value: drive.q });
     q.addEventListener('input', () => {
       clearTimeout(drive.timer);
       drive.timer = setTimeout(() => { drive.q = q.value.trim(); loadDrive(true); }, 300);
     });
     q.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
     pane.replaceChildren(h('div', { class: 'drive-tools' }, q,
-      h('button', { id: 'btn-refresh-drive', type: 'button', class: 'btn ghost', onclick: () => loadDrive(true) }, '刷新列表')),
+      h('button', { id: 'btn-refresh-drive', type: 'button', class: 'btn ghost', onclick: () => loadDrive(true) }, t('刷新列表'))),
       h('div', { class: 'drive-list', id: 'drive-list', role: 'list' }));
   }
   if (reload && (!drive.ctl || drive.ctl.signal.aborted)) loadDrive(true); else paintDriveList();
@@ -6774,7 +6842,7 @@ async function loadDrive(reset) {
   if (reset) { drive.files = []; drive.next = null; }
   drive.ctl?.abort();
   const ctl = drive.ctl = new AbortController();
-  const activity = drive.activity = requestStatus('正在读取 Google Drive 中的 PDF…', ctl);
+  const activity = drive.activity = requestStatus(t('正在读取 Google Drive 中的 PDF…'), ctl);
   drive.error = null;
   drive.cancelled = false;
   paintDriveList();
@@ -6809,8 +6877,8 @@ function fmtModified(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (d.toDateString() === new Date().toDateString())
-    return `修改于 今天 ${d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
-  return `修改于 ${d.toLocaleDateString('sv-SE')}`;
+    return t('修改于 今天 {0}', d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }));
+  return t('修改于 {0}', d.toLocaleDateString('sv-SE'));
 }
 
 function paintDriveList() {
@@ -6821,27 +6889,27 @@ function paintDriveList() {
   const rows = drive.files.map(f => {
     const paper = onShelf.get(f.id);
     return h('div', { class: 'drive-item', role: 'listitem' },
-      h('span', { class: 'n' }, h('span', { class: 'name', title: f.name }, f.name), paper ? h('span', { class: 'tag' }, '已在书架') : null),
+      h('span', { class: 'n' }, h('span', { class: 'name', title: f.name }, f.name), paper ? h('span', { class: 'tag' }, t('已在书架')) : null),
       h('span', { class: 'd' }, [fmtSize(f.size), fmtModified(f.modifiedTime)].filter(Boolean).join(' · ')),
       paper
-        ? h('button', { type: 'button', class: 'btn link', onclick: () => { closeDialog($('#dlg-import')); openPaper(paper); } }, '打开')
-        : h('button', { type: 'button', class: 'btn ghost sm', onclick: e => { e.currentTarget.disabled = true; e.currentTarget.textContent = '导入中…'; importDrive(f); } }, '导入'));
+        ? h('button', { type: 'button', class: 'btn link', onclick: () => { closeDialog($('#dlg-import')); openPaper(paper); } }, t('打开'))
+        : h('button', { type: 'button', class: 'btn ghost sm', onclick: e => { e.currentTarget.disabled = true; e.currentTarget.textContent = t('导入中…'); importDrive(f); } }, t('导入')));
   });
   const tail = [];
   if (drive.ctl) {
-    if (drive.next) tail.push(h('button', { type: 'button', class: 'btn ghost more', disabled: true }, '正在加载…'));
+    if (drive.next) tail.push(h('button', { type: 'button', class: 'btn ghost more', disabled: true }, t('正在加载…')));
     tail.push(drive.activity.el);
   } else if (drive.cancelled) {
-    tail.push(renderIssue({ msg: '已取消读取 Google Drive。', action: ['重试', () => loadDrive(!drive.files.length)] }));
-  } else if (drive.error) tail.push(renderIssue({ msg: `无法读取 Google Drive（${drive.error.message}）。请检查网络后重试。`, action: ['重试', () => loadDrive(!drive.files.length)] }));
-  else if (!drive.files.length && drive.q) tail.push(h('div', { class: 'pane-empty' }, h('h3', {}, '没有找到匹配的 PDF'),
-    h('p', {}, `Drive 中没有文件名包含「${drive.q}」的 PDF。换个关键词，或清空搜索查看全部文件。`),
-    h('button', { type: 'button', class: 'btn ghost', onclick: () => { drive.q = ''; $('#drive-q').value = ''; loadDrive(true); } }, '清空搜索')));
-  else if (!drive.files.length) tail.push(h('div', { class: 'pane-empty' }, h('h3', {}, 'Drive 里还没有 PDF 文件'),
-    h('p', {}, '这里只显示你 Google Drive 中的 PDF 文档。上传论文到 Drive 后，点刷新即可看到。'),
-    h('button', { type: 'button', class: 'btn ghost', onclick: () => loadDrive(true) }, '刷新列表')));
-  else if (drive.next) tail.push(h('button', { type: 'button', class: 'btn ghost more', onclick: () => loadDrive(false) }, '加载更多'));
-  else tail.push(h('p', { class: 'hint drive-status' }, `已显示全部 ${drive.files.length} 个 PDF`));
+    tail.push(renderIssue({ msg: t('已取消读取 Google Drive。'), action: [t('重试'), () => loadDrive(!drive.files.length)] }));
+  } else if (drive.error) tail.push(renderIssue({ msg: t('无法读取 Google Drive（{0}）。请检查网络后重试。', drive.error.message), action: [t('重试'), () => loadDrive(!drive.files.length)] }));
+  else if (!drive.files.length && drive.q) tail.push(h('div', { class: 'pane-empty' }, h('h3', {}, t('没有找到匹配的 PDF')),
+    h('p', {}, t('Drive 中没有文件名包含「{0}」的 PDF。换个关键词，或清空搜索查看全部文件。', drive.q)),
+    h('button', { type: 'button', class: 'btn ghost', onclick: () => { drive.q = ''; $('#drive-q').value = ''; loadDrive(true); } }, t('清空搜索'))));
+  else if (!drive.files.length) tail.push(h('div', { class: 'pane-empty' }, h('h3', {}, t('Drive 里还没有 PDF 文件')),
+    h('p', {}, t('这里只显示你 Google Drive 中的 PDF 文档。上传论文到 Drive 后，点刷新即可看到。')),
+    h('button', { type: 'button', class: 'btn ghost', onclick: () => loadDrive(true) }, t('刷新列表'))));
+  else if (drive.next) tail.push(h('button', { type: 'button', class: 'btn ghost more', onclick: () => loadDrive(false) }, t('加载更多')));
+  else tail.push(h('p', { class: 'hint drive-status' }, t('已显示全部 {0} 个 PDF', drive.files.length)));
   box.replaceChildren(...rows, ...tail);
 }
 
@@ -6850,17 +6918,17 @@ async function importDrive(f) {
   const folders = takeImportFolders();
   closeDialog($('#dlg-import'));
   const ctl = state.importCtl = new AbortController();
-  progress(`正在从 Google Drive 下载《${shortTitle(f.name)}》…`, 0.08);
+  progress(t('正在从 Google Drive 下载《{0}》…', shortTitle(f.name)), 0.08);
   try {
     const bytes = await google.driveFile(f.id, ctl.signal);
     ctl.signal.throwIfAborted();
     await ingest(bytes, { fileName: f.name, source: { type: 'drive', fileId: f.id, name: f.name }, ctl, folders });
   } catch (e) {
     progressDone();
-    if (ctl.signal.aborted) toast('已取消导入。');
+    if (ctl.signal.aborted) toast(t('已取消导入。'));
     else if (e.status === 401) await handleAuthExpired();
-    else if (e.status === 413) toast('PDF 超过 60 MB，请换成较小的文件。');
-    else toast(`无法从 Google Drive 下载这个文件（${e.message}）。请重试，或下载后本地拖入。`, { label: '导入论文', run: () => openImport('drive') });
+    else if (e.status === 413) toast(t('PDF 超过 60 MB，请换成较小的文件。'));
+    else toast(t('无法从 Google Drive 下载这个文件（{0}）。请重试，或下载后本地拖入。', e.message), { label: t('导入论文'), run: () => openImport('drive') });
   } finally {
     progressDone();
     state.importCtl = null;
@@ -6869,5 +6937,5 @@ async function importDrive(f) {
 
 boot().catch(e => {
   console.error(e);
-  toast('无法打开书库。请确认浏览器允许本地存储，再重新加载。', { label: '重新加载', run: () => location.reload() });
+  toast(t('无法打开书库。请确认浏览器允许本地存储，再重新加载。'), { label: t('重新加载'), run: () => location.reload() });
 });

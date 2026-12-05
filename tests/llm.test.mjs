@@ -88,11 +88,11 @@ test('word and translation tasks share a stable context, retain their response f
   const first = await explainWord({ word: 'bias', sentence: 'We reduce bias.', paper, section: 'Results' });
   await explainWord({ word: 'variance', sentence: 'Variance is bounded.', paper, section: 'Method' });
   assert.equal(await translateParagraph('Translate this paragraph.', { paper }), '译文。');
-  assert.deepEqual(await analyzePaper(paper), analysisResult);
-  assert.deepEqual(await analyzePaper(paper), analysisResult);
+  assert.deepEqual(await analyzePaper(paper), { ...analysisResult, lang: 'zh-CN' });
+  assert.deepEqual(await analyzePaper(paper), { ...analysisResult, lang: 'zh-CN' });
   assert.equal(await translateParagraph('Legacy translation.', { signal: new AbortController().signal }), '译文。');
 
-  assert.deepEqual(first, wordResult);
+  assert.deepEqual(first, { ...wordResult, lang: 'zh-CN' });
   assert.equal(calls.length, 6);
   const prefix = calls[0].messages.slice(0, 2);
   assert.deepEqual(prefix, [
@@ -133,7 +133,7 @@ test('word limits use Unicode characters and translation budgets round up and cl
   };
   const calls = mockFetch(t, request => reply(request.response_format ? oversized : '译文'));
   const result = await explainWord({ word: 'oversized', sentence: 'The reply exceeded its limits.', paper });
-  assert.deepEqual(Object.keys(result).sort(), Object.keys(wordResult).sort());
+  assert.deepEqual(Object.keys(result).sort(), [...Object.keys(wordResult), 'lang'].sort());
   assert.deepEqual(Object.keys(result.domain).sort(), Object.keys(wordResult.domain).sort());
   assert.equal(result.meaning, '偏'.repeat(30));
   assert.deepEqual(result.senses, wordResult.senses);
@@ -322,7 +322,7 @@ test('shares the overview digest byte-for-byte and caches validated highlights b
   };
   const result = await analyzeHighlights(adjusted);
   assert.deepEqual(result, {
-    metrics: [{ id: 'M1', blockId, quote: 'reduces bias', title: '降低偏差' }], claims: [], sources: [], dropped: 1,
+    metrics: [{ id: 'M1', blockId, quote: 'reduces bias', title: '降低偏差' }], claims: [], sources: [], dropped: 1, lang: 'zh-CN',
   });
   assert.deepEqual(await analyzeHighlights(original), result);
   assert.equal(calls.length, 2);
@@ -344,9 +344,9 @@ test('the same paper reuses regular plurals and possessives without fetching aga
   const original = { ...paper, id: 'plural-paper' };
   for (const [singular, variant] of [['policy', "POLICIES'"], ['class', 'Classes'], ['dataset', 'DATASET’S'], ['box', 'boxes']]) {
     const args = { word: singular, sentence: 'First sentence', paper: original };
-    assert.deepEqual(await explainWord(args), wordResult);
+    assert.deepEqual(await explainWord(args), { ...wordResult, lang: 'zh-CN' });
     assert.deepEqual(await explainWord({ ...args, word: variant, sentence: 'Different sentence' }), {
-      ...wordResult, reusedFromPaper: true,
+      ...wordResult, lang: 'zh-CN', reusedFromPaper: true,
     });
   }
   assert.equal(calls.length, 4);
@@ -367,7 +367,7 @@ test('paper definitions count as local hits and misleading word endings keep dis
   for (const [stem, word] of [['new', 'news'], ['odd', 'odds'], ['mean', 'means'], ['good', 'goods'],
     ['leave', 'leaves'], ['bio', 'bios'], ['beside', 'besides']]) {
     await explainWord({ word: stem, paper: other });
-    assert.deepEqual(await explainWord({ word, paper: other }), wordResult);
+    assert.deepEqual(await explainWord({ word, paper: other }), { ...wordResult, lang: 'zh-CN' });
   }
   assert.equal(calls.length, 14);
 });

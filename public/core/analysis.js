@@ -1,5 +1,6 @@
 import { reflowRecords, rawReflow } from './reflow-assist.js';
-import { SYSTEM_PROMPT } from './llm-prompt.js';
+import { systemPrompt, limitsFor } from './llm-prompt.js';
+import { getLang } from './i18n.js';
 
 export const ANALYSIS_VERSION = 1;
 
@@ -70,13 +71,16 @@ export function buildDigest(paper, { maxChars = 32000 } = {}) {
   return lines.join('\n').slice(0, Math.max(0, maxChars)).replace(/[\uD800-\uDBFF]$/u, '');
 }
 
-const highlightTask = '请标重点，按【标重点】格式输出 JSON。每条引文必须逐字摘自给定块。只归组有原文证据表明使用同一数据集、样本或表格数据的段落，并解释共用关系。';
+const highlightTasks = {
+  ja: 'ハイライトを行い、【ハイライト】の形式で JSON を出力してください。引用はすべて与えられたブロックから逐語的に抜き出すこと。同じデータセット、標本、表のデータを使っていることを原文の根拠が示す段落だけをグループにまとめ、共有の関係を説明すること。',
+  'zh-CN': '请标重点，按【标重点】格式输出 JSON。每条引文必须逐字摘自给定块。只归组有原文证据表明使用同一数据集、样本或表格数据的段落，并解释共用关系。',
+};
 
-export function analysisMessages(paper) {
+export function analysisMessages(paper, lang = getLang()) {
   return [
-    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'system', content: systemPrompt(lang) },
     { role: 'user', content: buildDigest(paper) },
-    { role: 'user', content: highlightTask },
+    { role: 'user', content: highlightTasks[lang] || highlightTasks['zh-CN'] },
   ];
 }
 
@@ -122,8 +126,9 @@ function readAnalysis(raw) {
 
 const label = (value, limit) => typeof value === 'string' ? Array.from(value.trim()).slice(0, limit).join('') : '';
 
-export function parseAnalysis(raw, paper) {
-  const result = { metrics: [], claims: [], sources: [], dropped: 0 };
+export function parseAnalysis(raw, paper, { lang = getLang() } = {}) {
+  const lim = limitsFor(lang);
+  const result = { metrics: [], claims: [], sources: [], dropped: 0, lang };
   const input = readAnalysis(raw);
   if (!input) return { ...result, dropped: 1 };
   const index = blockIndex(paper);
@@ -145,7 +150,7 @@ export function parseAnalysis(raw, paper) {
     collect(input[key], result[key], limit, (row, n) => {
       const [blockId, quote, title] = Array.isArray(row) ? row : [row?.blockId, row?.quote, row?.title];
       const ref = anchor(blockId, quote);
-      return ref && { id: prefix + n, ...ref, title: label(title, 16) };
+      return ref && { id: prefix + n, ...ref, title: label(title, lim.hlTitle) };
     });
   }
   collect(input.sources, result.sources, 6, (row, n) => {
@@ -158,9 +163,9 @@ export function parseAnalysis(raw, paper) {
       if (!ref || seen.get(blockId)?.has(ref.quote)) return null;
       if (!seen.has(blockId)) seen.set(blockId, new Set());
       seen.get(blockId).add(ref.quote);
-      return { ...ref, role: label(role, 24) };
+      return { ...ref, role: label(role, lim.use) };
     });
-    return seen.size >= 2 ? { id: 'S' + n, name: label(name, 100), why: label(why, 160), refs } : null;
+    return seen.size >= 2 ? { id: 'S' + n, name: label(name, 100), why: label(why, lim.why), refs } : null;
   });
   return result;
 }

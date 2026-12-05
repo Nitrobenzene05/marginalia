@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { hash32, spineTitle, toRoman } from './bookshelf.js';
 
 const FALLBACK_TITLES = [
@@ -132,7 +133,7 @@ function makeBand(doc) {
 
   const subtitle = doc.createElement('div');
   subtitle.className = 'home-art-subtitle';
-  subtitle.textContent = '页 边';
+  subtitle.textContent = t('页 边');
 
   const glyphs = doc.createElement('div');
   glyphs.className = 'home-art-glyphs';

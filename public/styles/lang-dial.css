@@ -1,0 +1,358 @@
+.lang-dial {
+  --dial-radius: clamp(240px, 32vw, 420px);
+  position: fixed;
+  inset: 0;
+  z-index: 2147483001;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: 0;
+  color: #fff;
+  color-scheme: dark;
+  background: radial-gradient(ellipse 68% 58% at 50% 48%, rgb(15 19 34 / .78), rgb(5 7 13 / .93));
+  backdrop-filter: blur(16px) saturate(1.15);
+  font-family: var(--font-display, sans-serif);
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+}
+
+.lang-dial::backdrop {
+  background: transparent;
+}
+
+.lang-dial[data-veil] {
+  background: radial-gradient(ellipse 68% 58% at 50% 48%, #0f1322, #05070d);
+}
+
+.lang-dial::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23n)' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
+  opacity: .04;
+  pointer-events: none;
+}
+
+.lang-overline,
+.lang-hint {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 16px;
+  margin: 0;
+  color: rgb(237 244 255 / .68);
+  font: 400 .75rem/1.55 var(--font-display, sans-serif);
+  pointer-events: none;
+}
+
+.lang-overline {
+  top: max(20px, 23%);
+  letter-spacing: .28em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lang-hint {
+  bottom: max(16px, 13%);
+}
+
+.lang-stage {
+  position: absolute;
+  inset: 30% 0;
+  cursor: grab;
+  outline: none;
+}
+
+.lang-dial[data-dragging] .lang-stage,
+.lang-dial[data-dragging] .lang-face {
+  cursor: grabbing;
+}
+
+.lang-bloom {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: min(90vw, 680px);
+  height: min(36vh, 280px);
+  background: radial-gradient(closest-side, rgb(255 244 220 / .22), rgb(158 216 255 / .10) 48%, transparent);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.lang-perspective,
+.lang-track {
+  position: absolute;
+  inset: 0;
+}
+
+.lang-perspective {
+  perspective: 1050px;
+  pointer-events: none;
+}
+
+.lang-track {
+  transform-style: preserve-3d;
+  transform: translateZ(calc(-1 * var(--dial-radius))) rotateY(var(--dial-angle, 0deg));
+}
+
+.lang-dial :is(.lang-face, .lang-wing) {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lang-dial .lang-face {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max-content;
+  margin: 0;
+  pointer-events: auto;
+  backface-visibility: hidden;
+  transform: translate(-50%, -50%) rotateY(var(--face-angle)) translateZ(var(--dial-radius));
+}
+
+.lang-dial .lang-face[aria-hidden="true"],
+.lang-dial[data-moving] .lang-face,
+.lang-dial[data-veil] .lang-face,
+.lang-dial[data-closing] .lang-face {
+  pointer-events: none;
+}
+
+.lang-face-content {
+  display: grid;
+  gap: 12px;
+  opacity: calc(.22 + .78 * var(--focus, 1));
+  filter: blur(calc((1 - var(--focus, 1)) * 2.6px));
+}
+
+.lang-label {
+  position: relative;
+  display: block;
+  font: 300 clamp(52px, 8vw, 104px)/1.05 var(--font-title, serif);
+  font-feature-settings: "palt" 1;
+  text-shadow:
+    0 0 2px rgb(255 255 255 / .95),
+    0 0 14px rgb(232 243 255 / .68),
+    0 0 36px rgb(158 216 255 / .38),
+    0 0 76px rgb(255 226 168 / .22);
+}
+
+.lang-label::before,
+.lang-label::after {
+  content: attr(data-label) / "";
+  position: absolute;
+  inset: 0;
+  text-shadow: none;
+  pointer-events: none;
+}
+
+.lang-label::before {
+  color: #7ee7f5;
+  opacity: calc((1 - var(--focus, 1)) * .45);
+  transform: translateX(calc((1 - var(--focus, 1)) * -1.8px));
+}
+
+.lang-label::after {
+  color: #f07b9e;
+  opacity: calc((1 - var(--focus, 1)) * .35);
+  transform: translateX(calc((1 - var(--focus, 1)) * 1.8px));
+}
+
+.lang-sub {
+  color: rgb(230 240 255 / .80);
+  font-size: .8125rem;
+  letter-spacing: .18em;
+}
+
+.lang-dial .lang-wing {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  min-width: 44px;
+  color: rgb(237 244 255 / .82);
+  font: 400 .875rem/1.2 var(--font-title, serif);
+}
+
+.lang-wing[data-direction="-1"] {
+  left: max(12px, calc(50% - 360px));
+}
+
+.lang-wing[data-direction="1"] {
+  right: max(12px, calc(50% - 360px));
+}
+
+.lang-wing[data-direction="-1"]::before,
+.lang-wing[data-direction="1"]::after {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-top: 1px solid;
+  border-right: 1px solid;
+  content: "";
+  vertical-align: .12em;
+}
+
+.lang-wing[data-direction="-1"]::before {
+  margin-inline-end: 8px;
+  transform: rotate(-135deg);
+}
+
+.lang-wing[data-direction="1"]::after {
+  margin-inline-start: 8px;
+  transform: rotate(45deg);
+}
+
+.lang-dial :is(.lang-face, .lang-wing):focus-visible,
+.lang-stage:focus-visible .lang-face[aria-current="true"] {
+  outline: 2px solid #e8f3ff;
+  outline-offset: 2px;
+}
+
+.lang-dial :is(.lang-face, .lang-wing):hover {
+  filter: brightness(1.12);
+}
+
+.lang-dial[data-moving] .lang-wing,
+.lang-dial[data-veil] .lang-wing,
+.lang-dial[data-closing] .lang-wing {
+  visibility: hidden;
+}
+
+.lang-dial[data-veil] .lang-stage,
+.lang-dial[data-closing] .lang-stage {
+  cursor: default;
+}
+
+.lang-dial[data-veil] .lang-stage:focus-visible .lang-face,
+.lang-dial[data-closing] .lang-stage:focus-visible .lang-face,
+.lang-dial[data-moving] .lang-stage:focus-visible .lang-face {
+  outline-color: transparent;
+}
+
+.lang-rail {
+  position: absolute;
+  top: 69%;
+  left: 50%;
+  translate: -50% 0;
+  width: min(46vw, 224px);
+  height: 9px;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent);
+  pointer-events: none;
+}
+
+.lang-ticks {
+  position: absolute;
+  inset: 2px -24px;
+  background:
+    repeating-linear-gradient(90deg, rgb(222 235 255 / .35) 0 1px, transparent 1px 24px) center,
+    linear-gradient(rgb(222 235 255 / .2), rgb(222 235 255 / .2)) center / 100% 1px no-repeat;
+  transform: translateX(var(--tick-shift, 0px));
+}
+
+.lang-rail::after,
+.lang-reticle {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.lang-rail::after {
+  content: "";
+  border: 1px solid rgb(237 244 255 / .8);
+  background: #151c2d;
+}
+
+.lang-reticle {
+  z-index: 1;
+  background: #ffe2a8;
+  box-shadow: 0 0 7px #ffe2a8;
+  opacity: 0;
+}
+
+.lang-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.lang-dial[data-reduced] {
+  backdrop-filter: none;
+}
+
+.lang-dial[data-reduced]:not([data-veil]) {
+  background: radial-gradient(ellipse 68% 58% at 50% 48%, rgb(15 19 34 / .93), rgb(5 7 13 / .97));
+}
+
+.lang-dial[data-reduced] .lang-perspective {
+  perspective: none;
+}
+
+.lang-dial[data-reduced] .lang-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 4vw, 56px);
+  padding-inline: 16px;
+  transform: none;
+}
+
+.lang-dial[data-reduced] .lang-face {
+  position: static;
+  width: auto;
+  min-width: 0;
+  transform: none;
+}
+
+.lang-dial[data-reduced] .lang-face-content {
+  opacity: calc(.78 + .22 * var(--focus, 1));
+  filter: none;
+}
+
+.lang-dial[data-reduced] .lang-label {
+  font-size: clamp(25px, 5.8vw, 72px);
+  overflow-wrap: anywhere;
+}
+
+.lang-dial[data-reduced] .lang-label::before,
+.lang-dial[data-reduced] .lang-label::after,
+.lang-dial[data-reduced] .lang-rail,
+.lang-dial[data-reduced][data-veil] .lang-face:not([aria-current]) {
+  display: none;
+}
+
+.lang-dial[data-reduced] .lang-face[aria-current="true"] .lang-sub {
+  text-decoration: underline;
+  text-underline-offset: .4em;
+}
+
+.lang-dial[data-reduced][data-veil] .lang-face .lang-label {
+  font-size: clamp(52px, 8vw, 104px);
+}
+
+@media (max-width: 640px) {
+  .lang-dial .lang-wing {
+    top: 82%;
+  }
+
+  .lang-dial[data-reduced] .lang-sub {
+    letter-spacing: .08em;
+  }
+}

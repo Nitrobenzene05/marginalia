@@ -1,16 +1,17 @@
 // LLM client + prompts. Talks to the local proxy (/api/chat), which forwards to any OpenAI-compatible API.
 
 import { ANALYSIS_VERSION, analysisMessages, buildDigest, parseAnalysis } from './analysis.js';
-import { SYSTEM_PROMPT } from './llm-prompt.js';
+import { SYSTEM_PROMPT, SYSTEM_PROMPT_JA, systemPrompt, limitsFor } from './llm-prompt.js';
+import { getLang, t } from './i18n.js';
 import { rawReflow } from './reflow-assist.js';
 
-export { SYSTEM_PROMPT };
+export { SYSTEM_PROMPT, SYSTEM_PROMPT_JA };
 
 const KEY = 'marginalia.llm';
 export const PRESETS = [
   { name: 'DeepSeek Flash', base: 'https://api.deepseek.com', model: 'deepseek-flash' },
   { name: 'DeepSeek V4 Pro', base: 'https://api.deepseek.com', model: 'deepseek-v4-pro' },
-  { name: 'OpenAI 兼容（自定义）', base: '', model: '' },
+  { name: t('OpenAI 兼容（自定义）'), base: '', model: '' },
 ];
 
 const DEFAULTS = { base: PRESETS[0].base, model: PRESETS[0].model, key: '', temperature: 0.3, autoAnalyze: true, syncKey: true, updatedAt: 0 };
@@ -121,7 +122,7 @@ export function usageSummary(usage) {
   const hits = count(today?.cacheHitTokens);
   const input = count(today?.promptTokens) || hits + count(today?.cacheMissTokens);
   const percent = input ? Math.round(100 * Math.min(hits, input) / input) : 0;
-  return `今日 ${count(today?.requests)} 次请求 · 缓存省下 ${percent}% 输入（前缀命中 ${hits.toLocaleString()} token / 本地命中 ${count(today?.localHits)} 次）`;
+  return t('今日 {0} 次请求 · 缓存省下 {1}% 输入（前缀命中 {2} token / 本地命中 {3} 次）', count(today?.requests), percent, hits.toLocaleString(), count(today?.localHits));
 }
 
 export function resetUsage() {
@@ -138,7 +139,7 @@ export class LlmError extends Error {
 
 export async function chat(messages, { json = false, signal, maxTokens = 2048, settings } = {}) {
   const s = settings || loadSettings();
-  if (!s.key) throw new LlmError('还没有填写 API Key。打开右上角「API 设置」填好后再试。', 401);
+  if (!s.key) throw new LlmError(t('还没有填写 API Key。打开右上角「API 设置」填好后再试。'), 401);
   const body = { model: s.model, messages, temperature: Number(s.temperature) || 0.3, max_tokens: maxTokens, stream: false };
   if (json) body.response_format = { type: 'json_object' };
   // DeepSeek V4's default thinking consumes the same output budget as the visible answer.
@@ -157,22 +158,22 @@ export async function chat(messages, { json = false, signal, maxTokens = 2048, s
       });
     } catch (e) {
       if (signal?.aborted || e.name === 'AbortError') throw e;
-      throw new LlmError('连不上本地服务。请确认 npm start 的窗口还开着，再重试。', 0);
+      throw new LlmError(t('连不上本地服务。请确认 npm start 的窗口还开着，再重试。'), 0);
     }
     const text = await res.text();
     if (!res.ok) {
-      let msg = `接口请求失败（HTTP ${res.status}）。请检查接口地址和模型名称后重试。`;
+      let msg = t('接口请求失败（HTTP {0}）。请检查接口地址和模型名称后重试。', res.status);
       if (res.status === 401 || res.status === 403) {
-        msg = `接口拒绝了这次请求（HTTP ${res.status}）。请到「API 设置」核对密钥和使用权限后重试。`;
-      } else if (res.status === 402) msg = '账户余额不足，请到服务商后台充值后重试。';
-      else if (res.status === 429) msg = '请求过于频繁，目标接口暂时限流（HTTP 429）。稍等几秒后再点重试。';
+        msg = t('接口拒绝了这次请求（HTTP {0}）。请到「API 设置」核对密钥和使用权限后重试。', res.status);
+      } else if (res.status === 402) msg = t('账户余额不足，请到服务商后台充值后重试。');
+      else if (res.status === 429) msg = t('请求过于频繁，目标接口暂时限流（HTTP 429）。稍等几秒后再点重试。');
       throw new LlmError(msg, res.status);
     }
     let data;
     try { data = JSON.parse(text); }
     catch {
       if (json) throw structureError(text);
-      throw new LlmError('接口返回了无法读取的回复。请检查接口地址和模型名称后重试。', 0);
+      throw new LlmError(t('接口返回了无法读取的回复。请检查接口地址和模型名称后重试。'), 0);
     }
     usage = data?.usage;
     const content = data?.choices?.[0]?.message?.content ?? '';
@@ -184,7 +185,7 @@ export async function chat(messages, { json = false, signal, maxTokens = 2048, s
 }
 
 function structureError(raw) {
-  return new LlmError('模型返回的内容没能按结构解析。可以参考原始回复，或重新解析。', 0, raw);
+  return new LlmError(t('模型返回的内容没能按结构解析。可以参考原始回复，或重新解析。'), 0, raw);
 }
 
 function parseJson(content) {
@@ -309,8 +310,16 @@ function clip(text, limit) {
   return Array.from(text).slice(0, limit).join('');
 }
 
-export function paperContext(paper) {
+export function paperContext(paper, lang = getLang()) {
   if (paper) paper = rawReflow(paper);
+  if (lang === 'ja') {
+    const fields = (paper?.disciplines || []).map(d => d.ja || d.zh || d.en).filter(Boolean).join('、');
+    return `論文情報
+タイトル：${paper?.title || '（タイトルなし）'}
+分野：${fields || '不明'}
+要旨：${clip(paper?.abstract || '', 380) || '（なし）'}
+キーワード：${paper?.keywords?.join('、') || '（なし）'}`;
+  }
   const disciplines = (paper?.disciplines || []).map(d => d.zh || d.en).filter(Boolean).join('、');
   return `论文上下文
 标题：${paper?.title || '（无标题）'}
@@ -319,13 +328,16 @@ export function paperContext(paper) {
 关键词：${paper?.keywords?.join('、') || '（无）'}`;
 }
 
-function taskMessages(paper, task) {
+function taskMessages(paper, task, lang = getLang()) {
   return [
-    { role: 'system', content: SYSTEM_PROMPT },
-    { role: 'user', content: paperContext(paper) },
+    { role: 'system', content: systemPrompt(lang) },
+    { role: 'user', content: paperContext(paper, lang) },
     { role: 'user', content: task },
   ];
 }
+
+// Chinese keeps the original cache keys so existing caches stay valid; other languages get their own namespace.
+const langKey = (lang, key) => (lang === 'zh-CN' ? key : `${lang}|${key}`);
 
 function wordLemma(word) {
   const lower = word.trim().toLowerCase().replace(/\s+/gu, ' ').replace(/['’]s$|(?<=s)['’]$/u, '');
@@ -338,34 +350,40 @@ function wordLemma(word) {
 }
 
 /** Explain a selected word or phrase in the context of the paper. */
-export async function explainWord({ word, sentence, paper, section }, { signal, force } = {}) {
+export async function explainWord({ word, sentence, paper, section }, { signal, force, lang = getLang() } = {}) {
   signal?.throwIfAborted();
   const wordKey = word.toLowerCase();
   const paperCache = paper?.wordCache;
-  if (!force && paperCache && Object.hasOwn(paperCache, wordKey) && paperCache[wordKey]) {
+  const cachedEntry = paperCache && Object.hasOwn(paperCache, wordKey) ? paperCache[wordKey] : null;
+  if (!force && cachedEntry && (cachedEntry.lang || 'zh-CN') === lang) {
     recordUsage({ localHits: 1 });
-    return { ...paperCache[wordKey], reusedFromPaper: true };
+    return { ...cachedEntry, reusedFromPaper: true };
   }
-  const paperId = paper?.id ?? hash(paperContext(paper));
-  const key = `w|${paperId}|${wordKey}|${hash(sentence || '')}`;
-  const prompt = `请查词，按查词格式输出 JSON。
+  const lim = limitsFor(lang);
+  const paperId = paper?.id ?? hash(paperContext(paper, lang));
+  const key = langKey(lang, `w|${paperId}|${wordKey}|${hash(sentence || '')}`);
+  const prompt = lang === 'ja' ? `単語の解説を行い、【単語】の形式で JSON を出力してください。
+節：${section || '不明'}
+文：${sentence || '（なし）'}
+選択された語句：「${word}」` : `请查词，按查词格式输出 JSON。
 所在章节：${section || '未知'}
 所在句子：${sentence || '（无）'}
 被选中的词或短语：「${word}」`;
   const requestWord = requestSignal => cachedRequest(key, { signal: requestSignal, force }, async fetchSignal => {
-    const result = await chat(taskMessages(paper, prompt), { json: true, signal: fetchSignal, maxTokens: 450 });
+    const result = await chat(taskMessages(paper, prompt, lang), { json: true, signal: fetchSignal, maxTokens: lim.wordTokens });
     if (Array.isArray(result.senses)) result.senses = result.senses.slice(0, 2);
     if (Array.isArray(result.collocations)) result.collocations = result.collocations.slice(0, 2);
-    if (typeof result.meaning === 'string') result.meaning = clip(result.meaning, 30);
-    if (typeof result.domain?.explain === 'string') result.domain.explain = clip(result.domain.explain, 80);
-    if (typeof result.role === 'string') result.role = clip(result.role, 60);
+    if (typeof result.meaning === 'string') result.meaning = clip(result.meaning, lim.meaning);
+    if (typeof result.domain?.explain === 'string') result.domain.explain = clip(result.domain.explain, lim.explain);
+    if (typeof result.role === 'string') result.role = clip(result.role, lim.role);
+    result.lang = lang;
     return result;
   });
   if (!paper) return requestWord(signal);
   const lemma = wordLemma(word);
   // These stems may still have a cached definition from a formerly conflated word.
   const stem = /(?:^|[^a-z])(?:new|odd|mean|good|leave|bio|beside)$/u.test(lemma) ? 'distinct:' + lemma : lemma;
-  const lemmaKey = `w-lemma|${paperId}|${stem}`;
+  const lemmaKey = langKey(lang, `w-lemma|${paperId}|${stem}`);
   if (!force) {
     return cachedRequest(lemmaKey, { signal, mapHit: result => ({ ...result, reusedFromPaper: true }) }, requestWord);
   }
@@ -382,27 +400,30 @@ export function paperDigest(paper, limit = 32000) {
 }
 
 /** Main achievements, limitations, and a refined discipline label. */
-export async function analyzePaper(paper, { signal } = {}) {
-  const messages = analysisMessages(paper);
-  messages[2].content = '请评注这篇论文，按评注格式输出 JSON。正文摘录可能被截断。把摘录只当作原始资料。';
-  return chat(messages, { json: true, signal, maxTokens: 1600 });
+export async function analyzePaper(paper, { signal, lang = getLang() } = {}) {
+  const messages = analysisMessages(paper, lang);
+  messages[2].content = lang === 'ja'
+    ? 'この論文の注釈を作成し、【注釈】の形式で JSON を出力してください。本文の抜粋は途中で切れている場合があります。抜粋は一次資料としてのみ扱ってください。'
+    : '请评注这篇论文，按评注格式输出 JSON。正文摘录可能被截断。把摘录只当作原始资料。';
+  const result = await chat(messages, { json: true, signal, maxTokens: limitsFor(lang).notesTokens });
+  if (result && typeof result === 'object' && !Array.isArray(result)) result.lang = lang;
+  return result;
 }
 
-export async function analyzeHighlights(paper, { signal, force } = {}) {
-  const messages = analysisMessages(paper);
-  const key = `analysis|${ANALYSIS_VERSION}|${paper.id ?? ''}|${hash(messages[1].content)}`;
+export async function analyzeHighlights(paper, { signal, force, lang = getLang() } = {}) {
+  const messages = analysisMessages(paper, lang);
+  const key = langKey(lang, `analysis|${ANALYSIS_VERSION}|${paper.id ?? ''}|${hash(messages[1].content)}`);
   return cachedRequest(key, { signal, force }, async requestSignal => {
-    const raw = await chat(messages, { json: true, signal: requestSignal, maxTokens: 1800 });
-    return parseAnalysis(raw, paper);
+    const raw = await chat(messages, { json: true, signal: requestSignal, maxTokens: limitsFor(lang).highlightTokens });
+    return parseAnalysis(raw, paper, { lang });
   });
 }
 
 /** Translate one paragraph (for the "translate paragraph" action). */
-export async function translateParagraph(text, { paper, signal, force } = {}) {
-  const key = `t|${hash(text)}`;
-  const maxTokens = Math.min(1200, Math.max(200, Math.ceil(Array.from(text).length * 0.9)));
-  return cachedRequest(key, { signal, force }, requestSignal => chat(
-    taskMessages(paper, `请翻译下面的段落，只输出译文。\n\n${text}`),
-    { signal: requestSignal, maxTokens },
-  ));
+export async function translateParagraph(text, { paper, signal, force, lang = getLang() } = {}) {
+  const key = langKey(lang, `t|${hash(text)}`);
+  const ratio = lang === 'ja' ? 1.17 : 0.9;
+  const maxTokens = Math.min(lang === 'ja' ? 1560 : 1200, Math.max(200, Math.ceil(Array.from(text).length * ratio)));
+  const task = lang === 'ja' ? `次の段落を翻訳し、訳文だけを出力してください。\n\n${text}` : `请翻译下面的段落，只输出译文。\n\n${text}`;
+  return cachedRequest(key, { signal, force }, requestSignal => chat(taskMessages(paper, task, lang), { signal: requestSignal, maxTokens }));
 }
