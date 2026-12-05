@@ -12,3 +12,6 @@ public/_demo*
 .claude/settings.local.json
 build/google-client.json
 *.log
+
+# promo video workspace (local paths, rendered media)
+promo/

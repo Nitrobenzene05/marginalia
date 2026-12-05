@@ -116,8 +116,14 @@ npm run app
 
 多 agent 分工记录见 `plans/`、`tasks/`、`receipts/`、`reviews/`（由 orch 调度：Claude 架构、界面与 Electron 外壳，Codex 写解析器 / 服务 / 存储 / Google 接口 / 同步，Gemini 出视觉与文案方案并验收）。
 
+## 许可证
+
+Marginalia 以 [MIT 许可证](LICENSE) 开源。可以自由使用、修改和再发布，请保留版权声明。
+
 ## 字体与第三方许可
 
 Exo 2、Kazesawa 和 Source Serif 4 均随应用离线提供，采用 SIL Open Font License 1.1。字体许可及 Kazesawa 上游授权见 [public/fonts/licenses](public/fonts/licenses)。
 
 离线公式排版使用 [KaTeX](https://katex.org/)，采用 [MIT 许可证](public/vendor/katex/LICENSE)。
+
+测试用 PDF（`tests/fixtures/`）采用 CC BY 4.0，出处见 [tests/fixtures/README.md](tests/fixtures/README.md)。

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "帮研究者读英文论文、学英文单词的桌面应用",
+  "license": "MIT",
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test tests/",

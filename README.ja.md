@@ -118,8 +118,14 @@ npm run app
 
 マルチエージェントでの分担記録は `plans/`、`tasks/`、`receipts/`、`reviews/` に残しています（orch で統括：Claude が設計・UI・Electron シェル、Codex がパーサー・サーバー・ストレージ・Google 連携・同期、Gemini がビジュアル・コピー案と検収を担当）。
 
+## ライセンス
+
+Marginalia は [MIT ライセンス](LICENSE) で公開しています。著作権表示を残せば、自由に利用・改変・再配布できます。
+
 ## フォントとライセンス
 
 Exo 2、Kazesawa、Source Serif 4 はアプリに同梱してオフライン提供しており、いずれも SIL Open Font License 1.1 の下で配布されています。各フォントのライセンスおよび Kazesawa の上流ライセンスについては [public/fonts/licenses](public/fonts/licenses) を参照してください。
 
 オフライン数式組版には [KaTeX](https://katex.org/)（[MIT ライセンス](public/vendor/katex/LICENSE)）を使用しています。
+
+テスト用 PDF（`tests/fixtures/`）は CC BY 4.0 で配布されています。出典は [tests/fixtures/README.md](tests/fixtures/README.md) を参照してください。
