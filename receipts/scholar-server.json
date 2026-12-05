@@ -1,0 +1,16 @@
+{
+  "task": "tasks/scholar-server.md",
+  "status": "partial",
+  "files_changed": [
+    "server.mjs",
+    "scholar.mjs",
+    "tests/scholar.test.mjs",
+    "receipts/scholar-server.json"
+  ],
+  "tests": {
+    "command": "node --test tests/",
+    "passed": false,
+    "summary": "Windows 沙箱使用 NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main。最后一次全量运行 107 个测试，99 通过、8 失败。Scholar 10 条和现有 server 12 条均通过。同期工作区去掉本单改动的临时副本为 97 个测试，89 通过、8 失败，失败用例完全相同。Google 的 7 条失败涉及响应中的 builtin 字段，PDF 解析的 1 条失败涉及段落分割与跨页续接。Scholar 使用本地假 HTTP 服务验收。"
+  },
+  "notes": "本地服务已实现 config、entities、search 和 recommend，全量测试门槛仍待 Google 与 PDF 解析任务修复。OpenAlex 机构和作者取 display_name、country_code、works_count 和最近所属机构。Work 取 authorships、primary_location、doi、abstract_inverted_index、primary_topic/topics、cited_by_count 和 open_access。PDF 优先取识别出的 arXiv 直链，再取 best_oa_location.pdf_url，最后取可判定为 PDF 的 open_access.oa_url。arXiv Work 取 Atom entry 的 id、published、title、summary、author、category 和可选 affiliation、journal_ref、doi，使用 opensearch:totalResults 分页。搜索遇 429 或额度错误时按关键词切到 arXiv 并带规定 notice，无关键词返回 503。降级搜索按关键词分页，recent 保留按提交时间排序，其他排序使用相关度。推荐按 OpenAlex 相关度和引用数名次 7:3 重排，应用排除列表与同一首作者限制。OpenAlex 失败后按关键词从 arXiv 取最近论文，仅设置学科时用学科词，两边失败返回 502。无推荐偏好时返回空列表。成功的上游 GET 响应按不含 api_key 的完整 URL 做 200 条、10 分钟 LRU 缓存，单次请求超时 15 秒。scholar-config.json 原子写入，有 secretStore 时按 Google 配置约定把加密后的字段编码为 Base64。主控需把 scholar.mjs 加到 package.json 的 build.files 后再打 Electron 包。延迟加载使缺少该文件的安装包仍可启动并使用已有路由。"
+}

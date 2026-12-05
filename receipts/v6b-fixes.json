@@ -1,0 +1,26 @@
+{
+  "task": "tasks/v6b-fixes.md",
+  "status": "done",
+  "files_changed": [
+    "public/app.js",
+    "public/index.html",
+    "public/core/reflow-assist.js",
+    "public/core/homeart.js",
+    "public/core/store.js",
+    "public/core/sync.js",
+    "public/styles/app.css",
+    "public/styles/homeart.css",
+    "public/styles/shelf.css",
+    "tests/reflow-assist.test.mjs",
+    "tests/homeart.test.mjs",
+    "tests/store-trial.test.mjs",
+    "tests/sync.test.mjs",
+    "receipts/v6b-fixes.json"
+  ],
+  "tests": {
+    "command": "node --check public/app.js; NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": true,
+    "summary": "语法检查通过，188/188 项测试通过（原有 178 项 + 10 项回归）。Windows 沙箱中两条命令均设置 preserve-symlinks，避免 Node 解析工作区上级路径时报 EPERM。LLM 和 Drive 同步未发出真实请求。Chromium 离线页面另通过 8 种视口的题签位置、飘字列数、遮罩、减弱动效和内层模糊坐标检查。"
+  },
+  "notes": "1. 题签带按刻度、铭文、符号与「页边」、字标分槽，符号和「页边」上下留出间隔。去掉横向缩放，短窗口按可用高度缩字号。CSS、列宽计算和测试统一使用 150px。\n2. 飘字保留 .16–.30 的基础透明度。按实际内容边界给页头、案头、书架和推荐区乘 .45，空白与天空区沿用基础透明度。640px 以下用 4 列，375px 以下整体再乘 .5。减弱动效时另乘 .5。\n3. 「查看原始解析」写入论文的 paper.assist.showOriginal，并回写该版本的标题、作者与摘要。切换后更新阅读区、书架、案头和飘字标题，并沿论文保存路径安排同步。旧校对继续按原来的 PDF-front 块 ID 回放。\n4. 新校对以原始展示字段构建骨架。标题和作者须有合法显式选择才替换，移除字段行不会清空记录。逐字段保留 arXiv 或 OpenAlex 给出的可信标题、作者与摘要。\n5. 先应用合法元数据选择，再处理 drop。参考文献和合成前言受保护。表格文字只归入同节、同页或上页的前置裁图，无法匹配时保留文字。\n6. 有本地全文时也会拉取更新的 Drive 正文文件。按解析版本和校对时间选取配套的解析、assist、reflowOriginal 与元数据，合并分析及词缓存，保留本地 PDF 与阅读进度。试读转正时让校对结果跟随对应解析，合并后的正文上传失败可重试。\n7. 重新校对失败时保持当前显示版本和已保存的成功结果。状态条显示失败和重试入口。\n8. 开书和归架仅对首页内部容器应用模糊，转场期间暂停装饰，结束或取消后按当前页面恢复。减弱动效的归架使用淡入。\n9. 仅为可疑段落增加邻居，识别被图或图注隔开的续段。为所有省略区间预留预算并标出 ID 范围。复用现有 PDF 行解析恢复新导入或重新解析时可唯一匹配的空章节几何信息，旧记录和歧义匹配继续显示未知字段。\n10. 翻译上下文、词卡来源与评注使用当前展示版本。切换后更新评注头部，保留已有评注进度或错误提示。校对发布同时更新首页缓存。\n11. 菜单采用现有小圆角和浮层阴影，点击外部关闭，进度线改用 transform 位移。\n12. 保留化学命名等有意义的连字符，接受空 JSON 对象，保护合成前言的位置，支持拼接拆行标题，删除导入后重复触发的校对调用。\n13. 设置和状态统一显示「排版校对」。原始解析有常显短标签，撤销提示在悬停或聚焦期间保持可用。\n提示词采用验收稿的紧凑单行 JSON、完整八键示例与字段约束，并同步补充受信元数据、跨图续段和省略范围的规则。接口保持兼容。\n浏览器检查使用离线首页样例，Drive 和 LLM 通过本地测试验证。"
+}

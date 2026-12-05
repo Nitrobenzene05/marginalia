@@ -1,0 +1,17 @@
+{
+  "task": "tasks/google-server.md",
+  "status": "done",
+  "files_changed": [
+    "server.mjs",
+    "google.mjs",
+    "tests/server.test.mjs",
+    "tests/google.test.mjs",
+    "receipts/google-server.json"
+  ],
+  "tests": {
+    "command": "node --test tests/",
+    "passed": true,
+    "summary": "83/83 通过，其中 14 个为本单新增的假 Google HTTP 测试。原命令在临时副本运行通过，工作区测试也通过（Windows 沙箱拒绝读取路径祖先的属性，运行时加了 --preserve-symlinks 和 --preserve-symlinks-main）。另验证直接运行入口默认监听 127.0.0.1:5178 并打印地址。"
+  },
+  "notes": "dataDir 默认取 MARGINALIA_DATA 或 ~/.marginalia。google-config.json 为 {clientId, clientSecret}，启用 secretStore 时 clientSecret 为密文字节的 Base64。google-token.json 为 {refreshToken, accessToken, expiresAt, user:{sub,email,name,picture}}，expiresAt 为 Unix 毫秒，启用 secretStore 时整个文件存原始密文字节。两份文件均通过临时文件写入后替换。Drive/同步请求在有效期剩 60 秒及以内时刷新，遇 Google 401 重新获取凭证并只重试一次，并发请求复用已刷新令牌。刷新遇 invalid_grant 会删除本地令牌并返回指定 401。同步同名写入和删除在单个服务进程中串行。接口与验收范围无偏离。补充约定是换 clientId 清理上一客户端的本地会话，配置变化使在途授权链接失效，显式空字符串可清除对应配置项。存储模式切换未实施文件迁移。Google 集成只通过本地假服务验证。"
+}

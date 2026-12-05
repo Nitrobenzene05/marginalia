@@ -1,0 +1,19 @@
+{
+  "task": "tasks/ui-v6-shelf.md",
+  "status": "done",
+  "files_changed": [
+    "public/app.js",
+    "public/index.html",
+    "public/styles/app.css",
+    "public/styles/shelf.css",
+    "public/core/bookshelf.js",
+    "tests/bookshelf.test.mjs",
+    "receipts/ui-v6-shelf.json"
+  ],
+  "tests": {
+    "command": "node --check public/app.js && node --check public/core/bookshelf.js && node --check tests/bookshelf.test.mjs && NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": true,
+    "summary": "3 项 JavaScript 语法检查通过，159 项 Node 测试全部通过，其中 8 项为新增书架单测。隔离的无头 Chrome 使用合成论文、合成 PDF 和模拟检索接口，验证空架拖放、案头、键盘移动与藏书签、增删改文件夹和计数、移除确认、筛选和排序、开书与返回、Esc 跳过、减少动效、慢试读等待和取消、Space 跳过后继续等待、试读不上架、返回检索结果、392px 窄屏重排及模拟触屏长按。未实测 Electron 或真实的论文下载服务。"
+  },
+  "notes": "纯函数：hash32、spineMetrics、spineTitle、spineFoot、spineYear、groupShelves、packRows、toRoman、nearestInRow。最近阅读、导入时间、厚度降序，学科按 ID 排序，未分类在末尾。缺少出版年份时只从 arXiv 编号补年份。部分浅色变体在 +4% 之前截断，以保留 #F7FAF8 字色的 6:1 对比度。\n书库和书架：改动 startIntro、boot、useAccountDb、refreshShelfCount、bindChrome、onKey、goHome、positionHome、renderHome、paintDesk、openShelf、paintShelf、renameFolder、removeFolder。新增 bindBookshelf、makeSpine、setShelfFocus、shelfKey、stopShelfMotion、shelfPositions、animateShelfRows、shelfLabel、shelfLayer、emptyShelf、paintShelfRows、filterShelf、liftSpine、positionBookplate、closeBookplate、scheduleBookplateClose、showBookplate、paintBookplate、editBookFolders、removeBook。复用 folderPopover、closeFolderPopover、newFolderRow 和 confirmDlg，确认文案和计数沿用。筛选命中上抬 8px，未命中保留层板位置并降至 .28；文件夹和排序重排使用 FLIP。\n阅读：openPaper 拆成 readPaperRecord、preparePaper、displayPaper、finishOpeningPaper。新增 openBook、cancelBookScene、sceneTime、sceneMotion、sceneBox、sceneFit、manuscriptBox、prepareBookLayout、createBookScene、showBookWait、playBookScene、pinOutgoing、unpinOutgoing、returnBook。接线改动 showPage、ingest、renderTrialBanner、trackProgress、flushProgress、resetReader、setView、openSearch、workActions、addWorkToShelf、openReview。书脊开书在 t=0 同步开始数据读取，0–140ms 抽出，140–480ms 转正移到中央，420–700ms 翻封面露出衬纸与扉页，640–900ms 扉页扩到阅读区并错开 40ms 显示两侧栏。未就绪时停在扉页并显示「正在翻开…」，准备完毕后交棒。点击、Esc、Space 跳过分镜，加载仍继续；等待中的试读另有「取消」。案头直接翻封面、化纸，检索和推荐从标题行展开纸面，约 520ms。减少动效为 180ms 交叉淡入。返回书库 340ms，纸面 200ms 退场、书库 240ms 淡入，书脊最后 160ms 落回并更新丝带。\n键盘：←/→ 同层，↑/↓ 取相邻层水平最近的书，Home/End 跳本层首末，Enter/Space 打开，F 管理所属文件夹，Delete 打开移除确认，/ 聚焦筛选框。方向键中断在播的重排。焦点触发藏书签，Tab 可进入操作，Esc 可收起，触屏长按也可呼出。\n删除 #dlg-shelf、抽屉专属样式、旧 shelfItem 和继续阅读列表。顶栏「书库」与词卡中缺论文时的「打开书架」均回到首页并滚至 #bookshelf；试读无检索回程时也进入该位置，来自检索的试读继续返回原检索结果。旧抽屉空态的导入、找论文及查看全部移入首页层板，原继续阅读入口改为案头卡。Ctrl/Cmd+O、R 沿用原导入和复习行为。"
+}

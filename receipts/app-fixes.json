@@ -1,0 +1,21 @@
+{
+  "task": "tasks/app-fixes.md",
+  "status": "done",
+  "files_changed": [
+    "public/app.js",
+    "public/index.html",
+    "public/styles/app.css",
+    "public/core/google.js",
+    "google.mjs",
+    "electron/main.mjs",
+    "electron/preload.cjs",
+    "tests/google.test.mjs",
+    "receipts/app-fixes.json"
+  ],
+  "tests": {
+    "command": "NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/\nnode --input-type=module --check < public/app.js",
+    "passed": true,
+    "summary": "85/85 通过，包含 83 个既有测试和 2 个新增测试，现有 Google 测试补验取消、失败、下次登录清空和消息不含凭据。app.js 及其余改动的 JavaScript 文件语法检查通过。375px Chromium 模拟验收通过，覆盖登录取消、失败、超时、Drive 自动加载、重试、标签、401、长请求取消、阅读进度、pagehide、原版 PDF 中止、变更客户端 ID 和清除配置。"
+  },
+  "notes": "1. 已修。书桌无当前论文时跳过框选和点击查词，框选排除项同步为 .home。\n2. 已修。Drive 页签从授权引导切到文件列表时首次挂载即加载 PDF。\n3. 已修。错误提示的操作按钮声明 type=button，Drive 重试可留在导入弹窗。\n4. 已修。登录和退出会中止旧列表请求，清空搜索、分页、错误和缓存，并移除旧列表控件。\n5. 已修。状态接口新增 lastLogin，采用固定中文结果并在下次登录和成功回调时清空。轮询区分浏览器取消、回调失败和 10 分钟超时，失败提供打开 API 设置操作。\n6. 已修。已配置时显示清除入口，确认后先退出并切回访客书架，再保存两个空字符串。已登录时变更客户端 ID 同样先退出，保存成功后提示重新登录。启动时清理旧版清空配置留下的失配账号状态。凭据清除无法提供撤销，采用二次确认。\n7. 已修。同步、Drive 列表、Drive 导入和原版 PDF 下载统一处理 401。过期书架保留，stub 和 Drive 缺失 PDF 提供重新登录，Drive 等待态可重开授权页。\n8. 已修。长文件名在独立元素内省略，已在书架标签保持可见并使用 --muted。\n9. 已修。Drive 与原版 PDF 请求超过 10 秒显示已用时与取消。关闭导入弹窗、切回重排正文或离开论文时中止相应请求，Drive 刷新在加载中禁用。\n10. 已修。继续阅读区头和导入页签支持换行，回调页增加 16px 横向留白。\n11. 已修。打开过的论文显示含 0% 的进度，不足一屏打开即记 100%。离开论文与 pagehide 立即保存位置并写入进度，IndexedDB 提交前在本机保留待写进度。\n12. 已修。登录成功调用桌面 focusWindow IPC，窗口最小化时先恢复，再显示并聚焦。网页版采用切回页面后自动更新的说明。\n13. 已修。同步失败指向下方立即同步，原因独立展示，Toast 和顶栏提示各只拼接一次。首次同步前显示尚未同步。\n14. 已修。设置保存按账号和阅读场景提示，更新凭据存储和 Client ID 后缀说明，启动和 OAuth 回调错误页提供下一步。\n15. 已修。指定字号与行间距改用 --text-reading、--text-body、--space-1。\n本轮以本地 OAuth 测试服务和 Chromium 模拟账号验收。真实 Google 授权及 Windows 实机窗口前台行为待复验。"
+}

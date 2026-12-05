@@ -1,0 +1,15 @@
+{
+  "task": "tasks/llm-cache.md",
+  "status": "partial",
+  "files_changed": [
+    "public/core/llm.js",
+    "tests/llm.test.mjs",
+    "receipts/llm-cache.json"
+  ],
+  "tests": {
+    "command": "$env:NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\"; node --test tests/",
+    "passed": false,
+    "summary": "全量 104 项，93 项通过、11 项失败。新增 LLM 测试 9/9 通过。单独运行 Google OAuth 与 PDF 解析测试，45 项中复现同样的 11 项失败。"
+  },
+  "notes": "固定前缀：system SYSTEM_PROMPT（角色、通用规则和三类输出格式）→ user 论文上下文（原始学科、标题、摘要前 600 字、关键词）→ user 本次任务与可变正文。跨论文复用 system，同一论文可复用前两条。旧翻译调用继续可用，主控传入 { paper, signal } 后可复用同论文前缀。Token 粗估：按 DeepSeek 官方字符换算，旧查词约 260–380 输入 token，新版冷请求约 1,550–1,750（英文学术论文、摘要接近 600 字符、短选词句），system 约 1,400。完整同论文前缀热命中时，预计主要剩任务尾部与分块余量，约 40–120 个未命中输入 token。本地命中消耗 0 输入 / 0 输出 token。查词输出上限 700 → 450（−250，约 −36%），按字段限长估计较长旧回复可少约 50–100 输出 token。估算未通过真实接口验证，以响应 usage 为准。缓存键：w|${paperId}|${lower(word)}|${hash(sentence)} 和 t|${hash(text)}，hash 是 UTF-8 FNV-1a 32 位、8 位十六进制。缺少论文 ID 时用上下文哈希。force 略过内存和持久缓存读取，有同键网络请求时共享该请求；评注每次请求。主控可通过 setCacheStore 接入 IndexedDB，并为重新解析传 force: true。对 DeepSeek 官方 V4 的三个任务显式关闭默认思考模式，让输出预算留给正文。全量剩 Google OAuth 7 项（额外 builtin 字段）和 PDF 解析 4 项（图表 caption 额外 label 字段），独立复跑同样失败。"
+}

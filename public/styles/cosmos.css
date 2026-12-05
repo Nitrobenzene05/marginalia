@@ -1,0 +1,224 @@
+/* The review overlay keeps its own palette in every reading theme. */
+#review[data-world="cosmos"] {
+  color-scheme: dark;
+  --bg: #040508;
+  --panel: #141927;
+  --card: #10141F;
+  --text: #F4F6FA;
+  --muted: #AEB8CC;
+  --faint: #AEB8CC;
+  --title: #9EE6C8;
+  --accent: #9EE6C8;
+  --accent-hover: #C3F3DF;
+  --accent-text: #0B1316;
+  --accent-weak: rgb(158 230 200 / .13);
+  --line: rgb(210 232 255 / .22);
+  --line-2: rgb(210 232 255 / .28);
+  --line-interactive: #768AA4;
+  --selection-bg: rgb(158 230 200 / .28);
+  --focus-color: var(--accent);
+  --rv-glass: rgb(16 20 31 / .80);
+  --rv-hud-inset: clamp(12px, 3vw, 40px);
+  --text-caption: 12px;
+  isolation: isolate;
+  background: radial-gradient(ellipse 72% 70% at 50% 0, #0E1629, transparent 88%), var(--bg);
+  font-size: var(--text-body);
+}
+#review-cosmos, .cosmos, .cosmos-field { position: absolute; inset: 0; pointer-events: none; }
+#review-cosmos { z-index: -1; }
+.cosmos { overflow: hidden; animation: var(--rv-reduced-enter, cosmos-enter 420ms var(--sc-ease-scene) both); }
+.cosmos-field { width: 100%; height: 100%; }
+.cosmos-ring-slot, .cosmos-wave {
+  position: absolute;
+  left: 50%;
+  top: max(92px, calc(46% - min(18vh, 145px)));
+  width: min(34vw, 230px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+}
+.cosmos-ring-slot::before {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: conic-gradient(from 28deg, #7AE7F5, #394454, #EAF2FF, #B898FF, #303749, #F7C6A3, #EAF2FF, #7AE7F5);
+  mask-image: radial-gradient(circle, transparent 45%, #000 46%, #000 67%, transparent 70%);
+  box-shadow: inset 0 0 10px #EAF2FF;
+}
+.cosmos[data-webgl] .cosmos-ring-slot::before { visibility: hidden; }
+.cosmos-ring-gl { display: block; width: 100%; height: 100%; }
+.cosmos-wave { opacity: 0; border: 1px solid #B4D6FF; border-radius: 50%; }
+.cosmos[data-static] .cosmos-wave { visibility: hidden; }
+
+#review[data-world="cosmos"] .review-top {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+#review[data-world="cosmos"] :is(.rv-hud-tl, .rv-hud-tr, .rv-hud-bl, .rv-hud-br) {
+  position: absolute;
+  max-width: calc(50% - var(--rv-hud-inset) - 8px);
+  font-size: max(12px, var(--text-xs));
+  color: var(--muted);
+}
+#review[data-world="cosmos"] :is(.rv-hud-tl, .rv-hud-tr) { top: var(--rv-hud-inset); }
+#review[data-world="cosmos"] :is(.rv-hud-bl, .rv-hud-br) { bottom: var(--rv-hud-inset); }
+#review[data-world="cosmos"] :is(.rv-hud-tl, .rv-hud-bl) { left: var(--rv-hud-inset); }
+#review[data-world="cosmos"] :is(.rv-hud-tr, .rv-hud-br) { right: var(--rv-hud-inset); text-align: right; }
+#review[data-world="cosmos"] .rv-hud-tl span { font-family: var(--font-display); letter-spacing: .10em; }
+#review[data-world="cosmos"] .rv-hud-tl h2 { color: var(--title); font: var(--text-xl) var(--font-title); }
+#review[data-world="cosmos"] .rv-hud-tr button {
+  pointer-events: auto;
+  min-height: 36px;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-pill);
+  backdrop-filter: blur(12px);
+}
+#review[data-world="cosmos"] .review-stage {
+  position: relative;
+  place-items: safe center;
+  padding: clamp(144px, 26vh, 212px) var(--space-4) calc(var(--rv-hud-inset) + 60px);
+  perspective: 1200px;
+}
+#review[data-world="cosmos"] .rv-card-shell {
+  position: relative;
+  width: min(640px, 100%);
+  transform-style: preserve-3d;
+  animation: var(--rv-idle, rv-float 6.4s ease-in-out infinite);
+}
+/* Pause only the idle float: the enter and exit animations share this element and must always finish. */
+#review[data-world="cosmos"] .rv-card-shell:not(.rv-card-enter, .rv-out-again, .rv-out-good):is(:hover, :focus-within),
+#review[data-world="cosmos"]:has(.cosmos[data-static]) .rv-card-shell:not(.rv-card-enter, .rv-out-again, .rv-out-good) { animation-play-state: paused; }
+#review[data-world="cosmos"] .review-rotator { position: relative; z-index: 1; transform: none; }
+#review[data-world="cosmos"] .rv-card-shell > :is(.review-rotator, .review-empty) { width: 100%; }
+#review[data-world="cosmos"] .flash .big { color: var(--text); }
+#review[data-world="cosmos"] .flash {
+  background: var(--rv-glass);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 var(--line), 0 18px 56px rgb(0 0 0 / .45);
+  backdrop-filter: blur(18px);
+  overflow-wrap: anywhere;
+}
+#review[data-world="cosmos"] .review-rotator > .flash {
+  /* Each face keeps its own glass layer and an opaque-enough reading surface. */
+  backface-visibility: hidden;
+}
+#review[data-world="cosmos"] .review-rotator.is-flipped {
+  transform: var(--rv-flip-transform, rotateY(180deg));
+  animation: var(--rv-flip-animation, rv-flip 640ms both);
+}
+#review[data-world="cosmos"] .is-flipped > .flash:not(.review-back) {
+  visibility: var(--rv-front-visibility, visible);
+}
+#review[data-world="cosmos"] .is-flipped > .review-back {
+  transform: var(--rv-back-transform, rotateY(180deg));
+  animation: var(--rv-back-animation, none);
+}
+#review[data-world="cosmos"] .review-rotator.rv-settled,
+#review[data-world="cosmos"] .rv-settled > .review-back {
+  transform: none;
+  transform-style: flat;
+  backface-visibility: visible;
+}
+#review[data-world="cosmos"] .rv-card-shell:has(.rv-settled) {
+  transform-style: flat;
+}
+#review[data-world="cosmos"] .is-flipped > .flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(from 45deg, transparent, #7AE7F5, #B898FF, #F7C6A3, transparent 74%);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: var(--rv-edge-animation, rv-edge-light 640ms var(--sc-ease-reveal) both);
+  opacity: 0;
+  pointer-events: none;
+}
+#review[data-world="cosmos"] .btn.primary small { color: inherit; }
+#review[data-world="cosmos"] .is-flipped .grade { animation: var(--rv-grade-animation, cosmos-enter 148ms var(--ease-out) both); }
+#review[data-world="cosmos"] .is-flipped .grade:nth-child(1) { animation-delay: 408ms; }
+#review[data-world="cosmos"] .is-flipped .grade:nth-child(2) { animation-delay: 436ms; }
+#review[data-world="cosmos"] .is-flipped .grade:nth-child(3) { animation-delay: 464ms; }
+#review[data-world="cosmos"] .is-flipped .grade:nth-child(4) { animation-delay: 492ms; }
+
+#review[data-world="cosmos"] :is(.rv-peek-prev, .rv-peek-next) {
+  position: absolute;
+  inset-block: 5%;
+  width: 58%;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: linear-gradient(110deg, var(--bg), var(--panel) 55%, var(--card));
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  opacity: .24;
+  font-size: var(--text-body);
+  pointer-events: none;
+  overflow: hidden;
+}
+#review[data-world="cosmos"] .rv-peek-prev { justify-items: start; padding-inline-start: clamp(24px, 5vw, 64px); right: 72%; transform: translateZ(-120px) rotateY(22deg) scale(.84); }
+#review[data-world="cosmos"] .rv-peek-next { justify-items: end; padding-inline-end: clamp(24px, 5vw, 64px); left: 72%; transform: translateZ(-120px) rotateY(-22deg) scale(.84); }
+#review[data-world="cosmos"] .rv-out-again { animation: var(--rv-exit, rv-again 360ms var(--sc-ease-scene) both); pointer-events: none; }
+#review[data-world="cosmos"] .rv-out-good { animation: var(--rv-exit, rv-good 360ms var(--sc-ease-reveal) both); pointer-events: none; }
+#review[data-world="cosmos"] .rv-card-enter { animation: var(--rv-enter, rv-enter 340ms var(--sc-ease-reveal) both); }
+
+@keyframes cosmos-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rv-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 4px; } }
+@keyframes rv-flip {
+  0% { transform: rotateY(0); animation-timing-function: var(--ease-move); }
+  12.5% { transform: translateZ(-36px) scale(.96) rotateY(0); animation-timing-function: var(--sc-ease-reveal); }
+  87.5% { transform: translateZ(-36px) scale(.96) rotateY(180deg); animation-timing-function: var(--ease-out); }
+  100% { transform: rotateY(180deg); }
+}
+@keyframes rv-edge-light { 0%, 12.5%, 100% { opacity: 0; } 52% { opacity: 1; } }
+@keyframes rv-again {
+  0% { opacity: 1; }
+  14% { translate: -6px 0; }
+  28% { translate: 6px 0; }
+  100% { translate: 0 30px; opacity: 0; }
+}
+@keyframes rv-good { to { translate: -140px -18px -80px; rotate: y 18deg; opacity: 0; } }
+@keyframes rv-enter { from { translate: 20px 12px -28px; opacity: 0; } }
+@keyframes rv-fade-out { to { opacity: 0; } }
+
+@media (max-width: 820px) {
+  #review[data-world="cosmos"] :is(.rv-peek-prev, .rv-peek-next) { visibility: hidden; }
+}
+/* System preferences, the app setting, or the canvas controller can request the same fades. */
+@media (prefers-reduced-motion: reduce) {
+  #review[data-world="cosmos"] {
+    --rv-reduced-enter: cosmos-enter 150ms linear both;
+    --rv-idle: none;
+    --rv-enter: var(--rv-reduced-enter);
+    --rv-exit: rv-fade-out 150ms linear both;
+    --rv-flip-transform: none;
+    --rv-flip-animation: none;
+    --rv-front-visibility: hidden;
+    --rv-back-transform: none;
+    --rv-back-animation: var(--rv-reduced-enter);
+    --rv-grade-animation: none;
+    --rv-edge-animation: none;
+  }
+}
+[data-reduce-motion] #review[data-world="cosmos"],
+#review[data-world="cosmos"]:has(.cosmos[data-reduced]) {
+  --rv-reduced-enter: cosmos-enter 150ms linear both;
+  --rv-idle: none;
+  --rv-enter: var(--rv-reduced-enter);
+  --rv-exit: rv-fade-out 150ms linear both;
+  --rv-flip-transform: none;
+  --rv-flip-animation: none;
+  --rv-front-visibility: hidden;
+  --rv-back-transform: none;
+  --rv-back-animation: var(--rv-reduced-enter);
+  --rv-grade-animation: none;
+  --rv-edge-animation: none;
+}

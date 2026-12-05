@@ -1,0 +1,15 @@
+{
+  "task": "tasks/parse.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/parse.js",
+    "tests/parse.test.mjs",
+    "receipts/parse.json"
+  ],
+  "tests": {
+    "command": "node --test tests/parse.test.mjs",
+    "passed": true,
+    "summary": "28 passed, 0 failed. Covers all 12 rules, empty input, and a complete two-page, two-column paper."
+  },
+  "notes": "按要求只使用手写合成文本项。关键词段结束摘要，之后的无标题正文归入 Preamble。作者和版面根据文本及坐标启发式识别。Windows 沙箱限制父目录 realpath，验证时通过 NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main 执行指定命令。"
+}

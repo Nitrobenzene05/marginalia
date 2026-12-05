@@ -1,0 +1,16 @@
+{
+  "task": "tasks/home-art.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/homeart.js",
+    "public/styles/homeart.css",
+    "tests/homeart.test.mjs",
+    "receipts/home-art.json"
+  ],
+  "tests": {
+    "command": "NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --check public/core/homeart.js && NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/homeart.test.mjs",
+    "passed": true,
+    "summary": "语法检查和 8 项 Node 测试通过。此 Windows 工作区的上级目录拒绝 Node 的 realpath/lstat，语法检查也沿用 preserve-symlinks 选项。用合成论文和无头 Chrome 在 390、820、900、1000、1440、2560px 验证响应式布局、固定题签、标题更新和原生动画结束后的循环、45–110 秒/屏的速度计算、切页暂停、模拟 document.hidden、两种减弱动效及 destroy。查看了 1440px 模拟首页截图。临时演示页和验证文件均已删除。"
+  },
+  "notes": "在 public/app.js 导入 mountHomeArt。boot 初始化时执行 mountHomeArt($('#empty'), { titles: state.shelf.map(p => p.title) })，将实例保存到后续回调可访问的位置。refreshShelfCount() 确认数据库并赋值 state.shelf = list 后，调用 homeArt.update(list.map(p => p.title))，覆盖导入、删除、同步及账号切换。showPage(to) 离开 #empty 时立即 setActive(false)，进入时等 done 完成，复查当前页仍是 #empty 且复习关闭，再 setActive(true)，让固定层避开父节点的 transform 入场。returnBook() 的独立入场可在 finish 完成后同步可见性。setReviewOpen(open) 打开时立即 setActive(false)，关闭时按 currentPage()?.id === 'empty' 恢复。卸载时可调用 destroy()。实际应用接线留给主控，浏览器测试使用独立演示页。\n右移规则已在 homeart.css：#empty[data-home-art] 使用 padding-inline: calc(var(--home-art-gutter) + var(--home-art-band-width)) var(--home-art-gutter)。题签宽为 120px，小于 900px 为 56px，小于 640px 为 0，沿用首页响应式边距。app.css 无需增加规则。\n飘字限制为 8–14 列、每列最多 3 个标题节点。每帧仅 CSS transform，ResizeObserver 仅在列尺寸变化时校正速度。标题多于首轮容量时在列移出遮罩后复用节点更新。切页和文档隐藏暂停动画，两种减弱动效都以半透明度静止显示，主内容区域另有半透明遮罩。极窄或极宽时优先满足列数上限与下限，列距可超出目标区间。短窗口限高以完整显示品牌字，超出可视高度的等距刻度会被裁切。按定稿使用宽字距、现有四种字体、装饰性循环及一次 SVG stroke-dashoffset 描边，覆盖设计技能的常规展示字距、字族数量和只动 transform/opacity 的建议。"
+}

@@ -1,0 +1,33 @@
+{
+  "task": "tasks/v67-fixes.md",
+  "status": "partial",
+  "files_changed": [
+    "public/app.js",
+    "public/index.html",
+    "public/core/bookshelf.js",
+    "public/core/flow-modes.js",
+    "public/core/llm.js",
+    "public/core/math.js",
+    "public/core/reflow-assist.js",
+    "public/core/sync.js",
+    "public/core/texplain.js",
+    "public/styles/app.css",
+    "public/styles/cosmos.css",
+    "public/styles/flowmodes.css",
+    "public/styles/shelf.css",
+    "public/styles/themes.css",
+    "tests/bookshelf.test.mjs",
+    "tests/llm.test.mjs",
+    "tests/math.test.mjs",
+    "tests/reflow-assist.test.mjs",
+    "tests/sync.test.mjs",
+    "tests/texplain.test.mjs",
+    "receipts/v67-fixes.json"
+  ],
+  "tests": {
+    "command": "node --check public/app.js; NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": true,
+    "summary": "语法检查通过。测试通过 224/224 项。浏览器控制台待验收。"
+  },
+  "notes": "必须修 1：宇宙复习卡原词回到主题正文色，保留当前选中底色。\n必须修 2：页边文字命中按相邻字符盒判断，正文单击交给点读和收藏词；保留页边空白翻页与常显的外侧窄条箭头。同源侧栏仍可通过徽标打开。\n必须修 3：整块替换仅限原始 eq 或长度 ≤ 180、长英文词少于 4 个的 mathHint 块；补测长段、短段及伪重分类。行内补丁按 trim 后长度与长词总数校验，TeX 限 400 字符并校验嵌套或分散的文本命令。\n必须修 4：移除三段器箭头劫持。鼠标点击翻书后失焦并聚焦 #flow。键盘方向键仍切 tab，从翻书 tab 按 Tab 到查找按钮后可用方向键翻页。\n必须修 5：瀑布流卡片同步高亮类别、S1–S4 色调和聚光灯降淡，关闭高亮后移除色条。色条用 1px 边线和内侧 2px 阴影，切换时卡片宽度保持稳定。\n必须修 6：系统、应用和场景控制器的减少动效都使用普通 CSS 选择器与 150ms 淡入淡出，去除样式容器查询。\n建议修 1：书脊学科改为 Exo 2 500，完成菱形居中。优先解析精分类及主学科，自定义标签放不下时回退原学科。\n建议修 2：货币判断集中在 texplain.js，按美元分隔边界和中间正文区分，并在 math、texplain 两套测试覆盖验收例子。\n建议修 3：翻面落定后移除正面，复位转子与背面的 3D 属性；rv-float 起止归零。显示复习容器后才挂载画布。\n建议修 4：保护异义词词形并为受旧缓存污染的词根使用新键；论文缓存命中计数，写入词义缓存和同步载荷时剥离界面复用标记。\n建议修 5：前缀命中以 token 计、本地命中以次数计；标重点复用 llmIssue 与对应动作，超时显示 60 秒。\n建议修 6：云同步按选定解析版本合并高亮，并即时刷新当前论文的高亮、学科和评注。评注滚动清除连线，缩放和切版式后重绘。重排摘要记录出典块 ID，兼容旧版排版指令。\n可以不修 1：为三种暗色主题加深浮层阴影。\n可以不修 4：TeX 未闭合花括号保留末字符，添加残缺公式回归。\n真实浏览器控制台待验收。5178 已被占用，另起 5180，两端口均经 HTTP 确认提供更新代码。Chrome 自动化因 GPU 子进程退出中止，computer-use 的服务不可用且桌面 Edge 未获授权。Google Drive 登录态未实测，跨解析版本的合并和出站数据由测试覆盖。"
+}

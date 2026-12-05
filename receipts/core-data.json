@@ -1,0 +1,18 @@
+{
+  "task": "tasks/core-data.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/classify.js",
+    "public/core/srs.js",
+    "public/core/store.js",
+    "tests/classify.test.mjs",
+    "tests/srs.test.mjs",
+    "receipts/core-data.json"
+  ],
+  "tests": {
+    "command": "node --test tests/classify.test.mjs tests/srs.test.mjs && node -e \"import('./public/core/store.js').then(()=>console.log('ok'))\"",
+    "passed": true,
+    "summary": "17 项 Node 测试全部通过，store.js 导入输出 ok。核对了 21 个学科的词库，每个含 28–31 个加权词条。"
+  },
+  "notes": "Windows 沙盒限制 Node 对上级目录执行 realpath，验收时通过 NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main 运行。正文词库每个词条在同一字段最多计分一次，前三名分数合计 100。arXiv 同学科分数合并，仅匹配一项时计 100。3 档复习间隔保留乘 1.3 后的小数天。按派活单，存储模块完成 Node 导入验证，浏览器 IndexedDB 写入路径未实测。"
+}

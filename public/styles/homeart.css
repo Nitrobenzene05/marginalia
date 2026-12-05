@@ -1,0 +1,265 @@
+/* The sky sits below the layout. Keep the decorative layers beneath the home grid. */
+#empty[data-home-art] {
+  --home-art-band-width: 150px;
+  --home-art-gutter: clamp(24px, 4.5vw, 58px);
+  --home-art-home-max: 1320px;
+  --home-art-height: calc(100dvh - var(--topbar-h, 56px));
+  isolation: isolate;
+  max-width: var(--home-art-home-max);
+  padding-inline: calc(var(--home-art-gutter) + var(--home-art-band-width)) var(--home-art-gutter);
+}
+
+.home-margin-band,
+.home-drift {
+  --home-art-display: block;
+  position: fixed;
+  inset-block-start: var(--topbar-h, 56px);
+  inset-inline-start: 0;
+  height: var(--home-art-height);
+  grid-column: auto;
+  z-index: -1;
+  overflow: clip;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-home-art-active] > :is(.home-margin-band, .home-drift) {
+  visibility: visible;
+}
+
+.home-margin-band {
+  width: var(--home-art-band-width);
+  color: var(--title);
+  mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 16px), transparent);
+}
+
+.home-art-brand {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: flex;
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+  direction: ltr;
+  white-space: nowrap;
+  /* Reserve headroom for the edge fade in short windows. */
+  --home-art-brand-fit: max(0px, (var(--home-art-height) - 24px) / 9.8);
+  --home-art-brand-size: min(clamp(52px, 8.5dvh, 70px), var(--home-art-brand-fit));
+  font: 250 var(--home-art-brand-size)/1 var(--font-display);
+  letter-spacing: .28em;
+  text-shadow: 0 0 2px color-mix(in srgb, var(--glow) 38%, transparent);
+  transform: translateY(-50%);
+}
+
+.home-art-brand span { display: block; }
+.home-art-brand span:last-child { margin-inline-end: -.28em; }
+
+.home-art-subtitle {
+  position: absolute;
+  bottom: min(20px, var(--home-art-height) / 6);
+  left: 44px;
+  opacity: .7;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font: min(28px, max(0px, var(--home-art-height) / 5))/1 var(--font-title);
+  white-space: nowrap;
+}
+
+.home-art-glyphs {
+  position: absolute;
+  inset: 24px auto 120px 50px;
+  --home-art-glyph-size: clamp(0px, (var(--home-art-height) - 144px) / 14, 14px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  opacity: .45;
+}
+
+.home-art-glyphs svg {
+  width: var(--home-art-glyph-size);
+  height: var(--home-art-glyph-size);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.home-art-inscription {
+  position: absolute;
+  inset: 16px auto 16px 28px;
+  width: 12px;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent);
+  opacity: .55;
+}
+
+.home-art-inscription-track {
+  display: flex;
+  flex-direction: column;
+  font: 400 10px/1 var(--font-ui);
+  letter-spacing: .4em;
+}
+
+.home-art-inscription-track span {
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+  white-space: nowrap;
+  padding-block: 1px;
+  padding-inline-end: 40px;
+}
+
+.home-art-ruler {
+  position: absolute;
+  inset: 0 auto 0 6px;
+  width: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  border-inline-start: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  color: var(--title);
+  font: 400 9px/1 var(--font-display);
+}
+
+.home-art-ruler span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 48px;
+  padding-inline-start: 4px;
+  opacity: .55;
+}
+
+.home-art-ruler span::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  width: 3px;
+  height: 1px;
+  background: currentColor;
+}
+
+.home-drift {
+  inset-inline: var(--home-art-band-width) 0;
+  /* Subtract .55 only behind the four measured content areas. */
+  --home-art-mask-cutout: linear-gradient(rgb(0 0 0 / .55) 0 0);
+  --home-art-drift-strength: .5;
+  --home-art-narrow-strength: 1;
+  mask:
+    linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent) intersect,
+    linear-gradient(#000 0 0) subtract,
+    var(--home-art-mask-cutout) var(--home-art-mask-pos-0, 0px 0px) / var(--home-art-mask-size-0, 0px 0px) no-repeat,
+    var(--home-art-mask-cutout) var(--home-art-mask-pos-1, 0px 0px) / var(--home-art-mask-size-1, 0px 0px) no-repeat,
+    var(--home-art-mask-cutout) var(--home-art-mask-pos-2, 0px 0px) / var(--home-art-mask-size-2, 0px 0px) no-repeat,
+    var(--home-art-mask-cutout) var(--home-art-mask-pos-3, 0px 0px) / var(--home-art-mask-size-3, 0px 0px) no-repeat;
+}
+
+.home-drift-column {
+  position: absolute;
+  top: var(--home-art-rest);
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(18px, 5vh, 56px);
+}
+
+.home-drift-item {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  white-space: nowrap;
+  font: italic 400 16px/1 var(--font-serif);
+  opacity: calc(var(--home-art-item-opacity) * var(--home-art-drift-strength) * var(--home-art-narrow-strength));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) [data-home-art-active] .home-art-brand span {
+    animation: home-art-letter-in 480ms var(--ease-out-expo, ease-out) var(--home-art-letter-delay) both;
+  }
+
+  :root:not([data-reduce-motion]) [data-home-art-active] .home-art-glyphs path {
+    stroke-dasharray: 1;
+    animation: home-art-draw 720ms var(--ease-out, ease-out) var(--home-art-glyph-delay) both;
+  }
+
+  :root:not([data-reduce-motion]) .home-art-inscription-track {
+    animation: home-art-inscribe 120s linear infinite;
+  }
+
+  :root:not([data-reduce-motion]) .home-drift-column {
+    top: 0;
+    --home-art-travel: calc(1 + var(--home-art-track-height, 0px) / max(1px, var(--home-art-height)));
+    animation-name: var(--home-art-drift-name, home-art-drift);
+    animation-duration: calc(var(--home-art-duration) * var(--home-art-travel));
+    animation-timing-function: linear;
+    animation-delay: calc(var(--home-art-delay) * var(--home-art-travel));
+    animation-iteration-count: var(--home-art-iterations, infinite);
+    animation-direction: var(--home-art-direction);
+    animation-fill-mode: both;
+  }
+
+  :root:not([data-reduce-motion]) .home-drift {
+    --home-art-drift-strength: 1;
+  }
+}
+
+:root [data-home-art-paused][data-home-art] :is(.home-drift-column, .home-art-inscription-track,
+  .home-art-brand span, .home-art-glyphs path) {
+  animation-play-state: paused;
+}
+
+@keyframes home-art-letter-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes home-art-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes home-art-inscribe {
+  to { transform: translateY(-50%); }
+}
+
+@keyframes home-art-drift {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(var(--home-art-height)); }
+}
+
+@keyframes home-art-drift-next {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(var(--home-art-height)); }
+}
+
+@media (max-width: 960px) {
+  #empty[data-home-art] { --home-art-gutter: var(--space-6); }
+}
+
+@media (width < 900px) {
+  #empty[data-home-art] { --home-art-band-width: 56px; }
+  .home-art-brand {
+    right: 50%;
+    --home-art-brand-size: min(28px, var(--home-art-brand-fit));
+    letter-spacing: .24em;
+    transform: translate(50%, -50%);
+  }
+  .home-art-brand span:last-child { margin-inline-end: -.24em; }
+  .home-margin-band > :not(.home-art-brand) { display: none; }
+}
+
+@media (max-width: 672px) {
+  #empty[data-home-art] { --home-art-gutter: var(--space-4); }
+}
+
+@media (width < 640px) {
+  #empty[data-home-art] { --home-art-band-width: 0px; }
+  .home-margin-band { --home-art-display: none; }
+}
+
+@media (width < 375px) {
+  .home-drift { --home-art-narrow-strength: .5; }
+}

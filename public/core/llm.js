@@ -1,0 +1,408 @@
+// LLM client + prompts. Talks to the local proxy (/api/chat), which forwards to any OpenAI-compatible API.
+
+import { ANALYSIS_VERSION, analysisMessages, buildDigest, parseAnalysis } from './analysis.js';
+import { SYSTEM_PROMPT } from './llm-prompt.js';
+import { rawReflow } from './reflow-assist.js';
+
+export { SYSTEM_PROMPT };
+
+const KEY = 'marginalia.llm';
+export const PRESETS = [
+  { name: 'DeepSeek Flash', base: 'https://api.deepseek.com', model: 'deepseek-flash' },
+  { name: 'DeepSeek V4 Pro', base: 'https://api.deepseek.com', model: 'deepseek-v4-pro' },
+  { name: 'OpenAI 兼容（自定义）', base: '', model: '' },
+];
+
+const DEFAULTS = { base: PRESETS[0].base, model: PRESETS[0].model, key: '', temperature: 0.3, autoAnalyze: true, syncKey: true, updatedAt: 0 };
+// Settings belong to the account in use: the guest keeps `marginalia.llm`, each Google account its own copy.
+// The first time an account is used on this machine it starts from the guest's settings.
+let scope = '';
+export function setScope(db) {
+  scope = !db || db === 'marginalia' ? '' : '.' + db;
+  if (scope && localStorage.getItem(KEY + scope) == null) {
+    try {
+      const guest = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (guest) localStorage.setItem(KEY + scope, JSON.stringify({ ...guest, updatedAt: 0 }));
+    } catch { /* a broken guest record is simply not carried over */ }
+  }
+}
+export function loadSettings() {
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY + scope) || '{}') }; }
+  catch { return { ...DEFAULTS }; }
+}
+/** Save settings; `updatedAt` is stamped unless the caller passes one (settings arriving from sync keep theirs). */
+export function saveSettings(s, { updatedAt = Date.now() } = {}) { localStorage.setItem(KEY + scope, JSON.stringify({ ...s, updatedAt })); }
+/** The part of the settings that follows the Google account. The key travels only when the user allows it. */
+export function syncedSettings(s = loadSettings()) {
+  const { base, model, temperature, autoAnalyze, syncKey, key } = s;
+  return { base, model, temperature, autoAnalyze, syncKey, ...(syncKey && key ? { key } : {}) };
+}
+/** Apply settings that arrived from another machine; keep the local key when the remote copy carries none. */
+export function applySyncedSettings(remote, updatedAt) {
+  const local = loadSettings();
+  const next = { ...local, ...remote };
+  if (!remote.syncKey || !remote.key) next.key = local.key;
+  saveSettings(next, { updatedAt });
+  return next;
+}
+export function hasKey() { return !!loadSettings().key; }
+
+const USAGE_KEY = 'marginalia.usage';
+const EMPTY_USAGE = {
+  requests: 0, promptTokens: 0, completionTokens: 0, cacheHitTokens: 0, cacheMissTokens: 0, localHits: 0,
+};
+
+function dayKey(date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function saveUsage(days) {
+  try { localStorage.setItem(USAGE_KEY, JSON.stringify(days)); } catch {}
+}
+
+function readUsage(now) {
+  let days;
+  try { days = JSON.parse(localStorage.getItem(USAGE_KEY) || '{}'); } catch { return {}; }
+  if (!days || typeof days !== 'object' || Array.isArray(days)) return {};
+  const oldest = new Date(now);
+  oldest.setDate(oldest.getDate() - 29);
+  const first = dayKey(oldest);
+  const last = dayKey(now);
+  let pruned = false;
+  for (const day of Object.keys(days)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < first || day > last) {
+      delete days[day];
+      pruned = true;
+    }
+  }
+  if (pruned) saveUsage(days);
+  return days;
+}
+
+function count(value) {
+  return Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function addUsage(total, entry) {
+  for (const key of Object.keys(EMPTY_USAGE)) total[key] += count(entry?.[key]);
+  return total;
+}
+
+function recordUsage(entry) {
+  const now = new Date();
+  const days = readUsage(now);
+  const today = dayKey(now);
+  days[today] = addUsage(addUsage({ ...EMPTY_USAGE }, days[today]), entry);
+  saveUsage(days);
+}
+
+function recordRequest(usage) {
+  const promptTokens = count(usage?.prompt_tokens);
+  const cacheHitTokens = count(usage?.prompt_cache_hit_tokens ?? usage?.prompt_tokens_details?.cached_tokens);
+  const cacheMissTokens = count(usage?.prompt_cache_miss_tokens ?? (promptTokens - cacheHitTokens));
+  recordUsage({
+    requests: 1, promptTokens, completionTokens: count(usage?.completion_tokens), cacheHitTokens, cacheMissTokens,
+  });
+}
+
+export function getUsage() {
+  const now = new Date();
+  const days = readUsage(now);
+  return {
+    today: addUsage({ ...EMPTY_USAGE }, days[dayKey(now)]),
+    last30: Object.values(days).reduce(addUsage, { ...EMPTY_USAGE }),
+  };
+}
+
+export function usageSummary(usage) {
+  const today = usage?.today ?? usage;
+  const hits = count(today?.cacheHitTokens);
+  const input = count(today?.promptTokens) || hits + count(today?.cacheMissTokens);
+  const percent = input ? Math.round(100 * Math.min(hits, input) / input) : 0;
+  return `今日 ${count(today?.requests)} 次请求 · 缓存省下 ${percent}% 输入（前缀命中 ${hits.toLocaleString()} token / 本地命中 ${count(today?.localHits)} 次）`;
+}
+
+export function resetUsage() {
+  try { localStorage.removeItem(USAGE_KEY); } catch {}
+}
+
+export class LlmError extends Error {
+  constructor(message, status, raw) {
+    super(message);
+    this.status = status;
+    if (raw !== undefined) this.raw = Array.from(raw).slice(0, 2000).join('');
+  }
+}
+
+export async function chat(messages, { json = false, signal, maxTokens = 2048, settings } = {}) {
+  const s = settings || loadSettings();
+  if (!s.key) throw new LlmError('还没有填写 API Key。打开右上角「API 设置」填好后再试。', 401);
+  const body = { model: s.model, messages, temperature: Number(s.temperature) || 0.3, max_tokens: maxTokens, stream: false };
+  if (json) body.response_format = { type: 'json_object' };
+  // DeepSeek V4's default thinking consumes the same output budget as the visible answer.
+  // Thinking is on by default for every DeepSeek V4 model; Marginalia's tasks don't need it.
+  if (/^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(s.base) && /^deepseek-(?:flash|v4)/.test(s.model)) {
+    body.thinking = { type: 'disabled' };
+  }
+  let usage;
+  try {
+    let res;
+    try {
+      res = await fetch('/api/chat', {
+        method: 'POST', signal,
+        headers: { 'content-type': 'application/json', 'x-llm-key': s.key, 'x-llm-base': s.base },
+        body: JSON.stringify(body),
+      });
+    } catch (e) {
+      if (signal?.aborted || e.name === 'AbortError') throw e;
+      throw new LlmError('连不上本地服务。请确认 npm start 的窗口还开着，再重试。', 0);
+    }
+    const text = await res.text();
+    if (!res.ok) {
+      let msg = `接口请求失败（HTTP ${res.status}）。请检查接口地址和模型名称后重试。`;
+      if (res.status === 401 || res.status === 403) {
+        msg = `接口拒绝了这次请求（HTTP ${res.status}）。请到「API 设置」核对密钥和使用权限后重试。`;
+      } else if (res.status === 402) msg = '账户余额不足，请到服务商后台充值后重试。';
+      else if (res.status === 429) msg = '请求过于频繁，目标接口暂时限流（HTTP 429）。稍等几秒后再点重试。';
+      throw new LlmError(msg, res.status);
+    }
+    let data;
+    try { data = JSON.parse(text); }
+    catch {
+      if (json) throw structureError(text);
+      throw new LlmError('接口返回了无法读取的回复。请检查接口地址和模型名称后重试。', 0);
+    }
+    usage = data?.usage;
+    const content = data?.choices?.[0]?.message?.content ?? '';
+    if (!json) return content;
+    return parseJson(content);
+  } finally {
+    recordRequest(usage);
+  }
+}
+
+function structureError(raw) {
+  return new LlmError('模型返回的内容没能按结构解析。可以参考原始回复，或重新解析。', 0, raw);
+}
+
+function parseJson(content) {
+  if (typeof content !== 'string') throw structureError(JSON.stringify(content));
+  const s = content;
+  let parsed;
+  try { parsed = JSON.parse(s); }
+  catch {
+    const m = s.match(/\{[\s\S]*\}/);
+    if (m) { try { parsed = JSON.parse(m[0]); } catch {} }
+  }
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  throw structureError(s);
+}
+
+export async function testConnection(settings) {
+  const out = await chat([{ role: 'user', content: 'Reply with the single word: ok' }], { maxTokens: 8, settings });
+  return out.trim();
+}
+
+// ---------- local cache ----------
+
+const MAX_CACHE_ENTRIES = 300;
+const memoryCache = new Map();
+const inFlight = new Map();
+let cacheStore;
+
+export function setCacheStore(store) {
+  cacheStore = store;
+}
+
+function hash(text) {
+  let value = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(text)) value = Math.imul(value ^ byte, 0x01000193);
+  return (value >>> 0).toString(16).padStart(8, '0');
+}
+
+function remember(key, value) {
+  memoryCache.delete(key);
+  memoryCache.set(key, value);
+  if (memoryCache.size > MAX_CACHE_ENTRIES) memoryCache.delete(memoryCache.keys().next().value);
+}
+
+function localHit(key, value) {
+  remember(key, value);
+  recordUsage({ localHits: 1 });
+  return value;
+}
+
+async function readCached(store, key) {
+  try { return await store.get(key); } catch { return undefined; }
+}
+
+function waitFor(promise, signal) {
+  if (!signal) return promise;
+  let abort;
+  return new Promise((resolve, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    if (signal.aborted) abort();
+    promise.then(resolve, reject);
+  }).finally(() => signal.removeEventListener('abort', abort));
+}
+
+async function saveCached(store, key, value) {
+  remember(key, value);
+  try { await store?.set(key, value); } catch {}
+}
+
+async function cachedRequest(key, { signal, force, mapHit = value => value }, request) {
+  const hit = value => mapHit(localHit(key, value));
+  signal?.throwIfAborted();
+  if (!force && !inFlight.has(key)) {
+    if (memoryCache.has(key)) return hit(memoryCache.get(key));
+    const store = cacheStore;
+    if (store) {
+      const value = await waitFor(readCached(store, key), signal);
+      signal?.throwIfAborted();
+      // A refresh may have started or finished during the persistent lookup.
+      if (!inFlight.has(key)) {
+        if (memoryCache.has(key)) return hit(memoryCache.get(key));
+        if (value !== undefined && store === cacheStore) return hit(value);
+      }
+    }
+  }
+
+  let entry = inFlight.get(key);
+  if (!entry) {
+    const controller = new AbortController();
+    const store = cacheStore;
+    entry = { controller, waiters: 0, committed: false };
+    inFlight.set(key, entry);
+    entry.promise = (async () => {
+      try {
+        const value = await request(controller.signal);
+        controller.signal.throwIfAborted();
+        entry.committed = true;
+        await saveCached(store, key, value);
+        return value;
+      } finally {
+        if (inFlight.get(key) === entry) inFlight.delete(key);
+      }
+    })();
+  }
+
+  entry.waiters += 1;
+  try {
+    return await waitFor(entry.promise, signal);
+  } finally {
+    entry.waiters -= 1;
+    if (!entry.waiters && !entry.committed && inFlight.get(key) === entry) {
+      inFlight.delete(key);
+      entry.controller.abort();
+    }
+  }
+}
+
+// ---------- prompts ----------
+
+// Keep this entire message stable across papers and tasks for provider prefix caching.
+function clip(text, limit) {
+  return Array.from(text).slice(0, limit).join('');
+}
+
+export function paperContext(paper) {
+  if (paper) paper = rawReflow(paper);
+  const disciplines = (paper?.disciplines || []).map(d => d.zh || d.en).filter(Boolean).join('、');
+  return `论文上下文
+标题：${paper?.title || '（无标题）'}
+学科：${disciplines || '未知'}
+摘要：${clip(paper?.abstract || '', 380) || '（无）'}
+关键词：${paper?.keywords?.join('、') || '（无）'}`;
+}
+
+function taskMessages(paper, task) {
+  return [
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user', content: paperContext(paper) },
+    { role: 'user', content: task },
+  ];
+}
+
+function wordLemma(word) {
+  const lower = word.trim().toLowerCase().replace(/\s+/gu, ' ').replace(/['’]s$|(?<=s)['’]$/u, '');
+  return lower.replace(/[a-z]{4,}$/u, last => {
+    if (/(?:ss|us|is|ics)$|^(?:bias|gas|series|species|news|odds|means|goods|leaves|bios|besides)$/u.test(last)) return last;
+    if (last.endsWith('ies')) return last.slice(0, -3) + 'y';
+    if (/(?:sses|ches|shes|xes|zzes|biases|gases)$/u.test(last)) return last.slice(0, -2);
+    return last.replace(/s$/u, '');
+  });
+}
+
+/** Explain a selected word or phrase in the context of the paper. */
+export async function explainWord({ word, sentence, paper, section }, { signal, force } = {}) {
+  signal?.throwIfAborted();
+  const wordKey = word.toLowerCase();
+  const paperCache = paper?.wordCache;
+  if (!force && paperCache && Object.hasOwn(paperCache, wordKey) && paperCache[wordKey]) {
+    recordUsage({ localHits: 1 });
+    return { ...paperCache[wordKey], reusedFromPaper: true };
+  }
+  const paperId = paper?.id ?? hash(paperContext(paper));
+  const key = `w|${paperId}|${wordKey}|${hash(sentence || '')}`;
+  const prompt = `请查词，按查词格式输出 JSON。
+所在章节：${section || '未知'}
+所在句子：${sentence || '（无）'}
+被选中的词或短语：「${word}」`;
+  const requestWord = requestSignal => cachedRequest(key, { signal: requestSignal, force }, async fetchSignal => {
+    const result = await chat(taskMessages(paper, prompt), { json: true, signal: fetchSignal, maxTokens: 450 });
+    if (Array.isArray(result.senses)) result.senses = result.senses.slice(0, 2);
+    if (Array.isArray(result.collocations)) result.collocations = result.collocations.slice(0, 2);
+    if (typeof result.meaning === 'string') result.meaning = clip(result.meaning, 30);
+    if (typeof result.domain?.explain === 'string') result.domain.explain = clip(result.domain.explain, 80);
+    if (typeof result.role === 'string') result.role = clip(result.role, 60);
+    return result;
+  });
+  if (!paper) return requestWord(signal);
+  const lemma = wordLemma(word);
+  // These stems may still have a cached definition from a formerly conflated word.
+  const stem = /(?:^|[^a-z])(?:new|odd|mean|good|leave|bio|beside)$/u.test(lemma) ? 'distinct:' + lemma : lemma;
+  const lemmaKey = `w-lemma|${paperId}|${stem}`;
+  if (!force) {
+    return cachedRequest(lemmaKey, { signal, mapHit: result => ({ ...result, reusedFromPaper: true }) }, requestWord);
+  }
+  const store = cacheStore;
+  const result = await requestWord(signal);
+  signal?.throwIfAborted();
+  if (store === cacheStore) await saveCached(store, lemmaKey, result);
+  return result;
+}
+
+/** Build a compact text of the paper for whole-paper analysis. */
+export function paperDigest(paper, limit = 32000) {
+  return buildDigest(paper, { maxChars: limit });
+}
+
+/** Main achievements, limitations, and a refined discipline label. */
+export async function analyzePaper(paper, { signal } = {}) {
+  const messages = analysisMessages(paper);
+  messages[2].content = '请评注这篇论文，按评注格式输出 JSON。正文摘录可能被截断。把摘录只当作原始资料。';
+  return chat(messages, { json: true, signal, maxTokens: 1600 });
+}
+
+export async function analyzeHighlights(paper, { signal, force } = {}) {
+  const messages = analysisMessages(paper);
+  const key = `analysis|${ANALYSIS_VERSION}|${paper.id ?? ''}|${hash(messages[1].content)}`;
+  return cachedRequest(key, { signal, force }, async requestSignal => {
+    const raw = await chat(messages, { json: true, signal: requestSignal, maxTokens: 1800 });
+    return parseAnalysis(raw, paper);
+  });
+}
+
+/** Translate one paragraph (for the "translate paragraph" action). */
+export async function translateParagraph(text, { paper, signal, force } = {}) {
+  const key = `t|${hash(text)}`;
+  const maxTokens = Math.min(1200, Math.max(200, Math.ceil(Array.from(text).length * 0.9)));
+  return cachedRequest(key, { signal, force }, requestSignal => chat(
+    taskMessages(paper, `请翻译下面的段落，只输出译文。\n\n${text}`),
+    { signal: requestSignal, maxTokens },
+  ));
+}

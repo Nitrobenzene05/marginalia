@@ -1,0 +1,14 @@
+# orch
+.orch/
+logs/
+node_modules/
+dist/
+release/
+
+# local only
+tests/private/
+public/_tmp/
+public/_demo*
+.claude/settings.local.json
+build/google-client.json
+*.log

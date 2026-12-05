@@ -1,0 +1,15 @@
+{
+  "task": "tasks/pdf-zoom.md",
+  "status": "done",
+  "files_changed": [
+    "public/app.js",
+    "public/styles/app.css",
+    "receipts/pdf-zoom.json"
+  ],
+  "tests": {
+    "command": "node --check public/app.js && NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": true,
+    "summary": "语法检查通过，全量测试 123/123 通过。临时模拟验证通过，覆盖缩放档位、快捷键取消默认行为、阅读锚点、150/200 ms 防抖、旧任务丢弃和倍率持久化。"
+  },
+  "notes": "改动函数包括 setView、syncPdfView、clampPdfScale、createPdfZoomBar、updatePdfZoomBar、stepPdfZoom、setPdfZoom、onPdfZoomShortcut、renderPdfView、pdfViewportCenter、layoutPdfView、renderNearbyPdfPages 和 renderPdfPage。PDF 视图的 Ctrl 加键和 Ctrl 加滚轮在 window 捕获阶段调用 preventDefault() 和 stopPropagation()，滚轮监听显式使用 passive: false，使已处理的输入不触发窗口整页缩放。实际渲染 scale 限制在 0.5–3，百分比保存的是相对于适合宽度的倍率。当前沙箱未能跑通 Electron 或 Chromium 的交互验收，原生菜单按键和真实框选仍未实机验证。"
+}

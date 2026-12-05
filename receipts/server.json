@@ -1,0 +1,15 @@
+{
+  "task": "tasks/server.md",
+  "status": "done",
+  "files_changed": [
+    "server.mjs",
+    "tests/server.test.mjs",
+    "receipts/server.json"
+  ],
+  "tests": {
+    "command": "node --test tests/server.test.mjs",
+    "passed": true,
+    "summary": "12 项离线测试全部通过。另用实际工作区验证默认端口、自定义端口、首页和 PDF.js 映射。"
+  },
+  "notes": "当前 Windows 沙箱拒绝 Node 默认解析入口路径。测试和启动验收在 Node v26.13.1 下运行，仅为本次进程设置 NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main。测试使用临时静态资源、本地 LLM 假上游和模拟远程响应。"
+}

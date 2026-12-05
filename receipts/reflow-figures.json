@@ -1,0 +1,21 @@
+{
+  "task": "tasks/reflow-figures.md",
+  "status": "partial",
+  "files_changed": [
+    "public/core/parse.js",
+    "public/core/pdf.js",
+    "public/core/figures.js",
+    "tests/parse.test.mjs",
+    "tests/figures.test.mjs",
+    "tests/fixtures/acs-omega-4c11390.pdf",
+    "tests/fixtures/arxiv-2606.15837v3.pdf",
+    "tests/fixtures/README.md",
+    "receipts/reflow-figures.json"
+  ],
+  "tests": {
+    "command": "NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": false,
+    "summary": "106/113 通过。本单 parse/figures 测试 38/38 通过，两篇真实 PDF 集成测试通过。node --check 检查三个实现文件和两个测试文件均通过。用现有 canvas 后端实际渲染 ACS Figure 1 并成功编码 WebP。全量的 7 个 tests/google.test.mjs 失败在改动前已经复现，原因是实际 Google API 响应包含断言未期望的 builtin: false。"
+  },
+  "notes": "功能已实现，状态为 partial 是因为全量测试验收仍有 7 个基线失败。正文按栏和阅读顺序处理，使用超过正常行距 1.4 倍、首行缩进、短句末行、字号或主字体变化切段。跨页或跨栏续接要求前行没有句末标点且下一行以小写开头。识别 ACS/RSC/Elsevier 常见标题和行内 ABSTRACT 标签，标题去掉装饰符，全大写标题转换为 Title Case。过滤出版日期、版权、DOI、页眉页脚、下载声明及 ACS 导航项。独立图注带规范化 label，匹配时带 figureId。PDF.js 绘制矩阵定位位图并合并邻接子图，排除页眉标志和页面面积低于 1.5% 的图。同栏图注附近缺位图时按正文间隙估算矢量图区。图区内文字从重排内容剔除，匹配图块放在图注前，无图注图块放在最近段落后。page 和 ID 的页码使用零基索引，bbox 使用左上原点 PDF pt。裁剪默认 2 倍、外扩 4pt，优先 WebP 0.85，回退 PNG。矢量图区依赖图注与正文间隙，紧贴正文、复杂跨栏、无图注矢量作品和特殊裁切路径可能造成漏检或边界偏差。夹具均为未修改的 CC BY 4.0 PDF，许可证 https://creativecommons.org/licenses/by/4.0/ 。ACS Omega DOI 10.1021/acsomega.4c11390，许可证信息 https://pmc.ncbi.nlm.nih.gov/articles/PMC12120606/pdf/ ，下载 https://pmc-oa-opendata.s3.amazonaws.com/PMC12120606.1/PMC12120606.1.pdf 。arXiv:2606.15837v3，许可证信息 https://arxiv.org/abs/2606.15837v3 ，下载 https://arxiv.org/pdf/2606.15837v3 。"
+}

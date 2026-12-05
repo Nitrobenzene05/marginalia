@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Marginalia · 页边</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='2' fill='%23FFFEFB' stroke='%23A63429' stroke-width='2'/%3E%3Ctext x='16' y='22' font-family='Times New Roman' font-size='17' text-anchor='middle' fill='%232E654B' font-style='italic'%3EM%3C/text%3E%3C/svg%3E">
+  <script>
+    try { document.documentElement.toggleAttribute('data-reduce-motion', localStorage.getItem('marginalia.reduceMotion') === '1'); } catch {}
+  </script>
+  <link rel="preload" href="/fonts/exo2-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/kazesawa-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    (() => {
+      let theme;
+      try { theme = localStorage.getItem('marginalia.theme'); } catch {}
+      if (theme === 'auto') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'obsidian' : 'lumen';
+      document.documentElement.dataset.theme = ['lumen', 'obsidian', 'pine', 'walnut'].includes(theme) ? theme : 'lumen';
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles/fonts.css">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/themes.css">
+  <link rel="stylesheet" href="/styles/scene.css">
+  <link rel="stylesheet" href="/styles/app.css">
+  <link rel="stylesheet" href="/styles/motion.css">
+  <link rel="stylesheet" href="/styles/shelf.css">
+  <link rel="stylesheet" href="/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="/styles/cosmos.css">
+  <link rel="stylesheet" href="/styles/flowmodes.css">
+</head>
+<body class="at-home">
+  <div id="scene" aria-hidden="true">
+    <div class="scene-sky"></div>
+    <svg class="star-chart star-chart-large" viewBox="0 0 560 560" focusable="false">
+      <g id="star-chart-lines">
+        <circle cx="280" cy="280" r="265"/>
+        <circle cx="280" cy="280" r="223"/>
+        <circle cx="280" cy="280" r="170"/>
+        <circle class="star-ticks" cx="280" cy="280" r="243" pathLength="72"/>
+        <path d="M55 347Q201 45 495 237M93 123Q388 149 470 460"/>
+        <path class="star-points" d="M389 144l5 8-5 8-5-8zM173 374l4 7-4 7-4-7zM290 248l3 5-3 5-3-5zM455 310l6 10-6 10-6-10z"/>
+      </g>
+    </svg>
+    <svg class="star-chart star-chart-small" viewBox="0 0 560 560" focusable="false"><use href="#star-chart-lines"/></svg>
+    <div class="scene-shards">
+      <i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+    <div class="scene-glow"></div>
+    <div class="scene-grain"></div>
+  </div>
+  <header class="topbar">
+    <button class="brand" id="btn-home" title="回到书库"><span class="brand-mark">MARGINALIA</span><span class="brand-sub">页边</span></button>
+    <nav class="top-nav" aria-label="主导航">
+      <button class="btn nav-btn" id="btn-shelf" aria-current="page">书库</button>
+      <button class="btn nav-btn" id="btn-search">找论文</button>
+      <button class="btn nav-btn" id="btn-review">复习 <span class="count" id="due-count"></span></button>
+    </nav>
+    <button class="btn ghost" id="btn-toc" aria-haspopup="dialog" aria-controls="dlg-toc" hidden>目录</button>
+    <div class="seg" role="tablist" aria-label="视图" id="view-seg" hidden>
+      <button role="tab" aria-selected="true" data-view="flow">重排正文</button>
+      <button role="tab" aria-selected="false" data-view="pdf">原版 PDF</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="top-account">
+      <button type="button" class="btn ghost account-toggle" id="btn-account" aria-expanded="false" aria-controls="account-pop">Google 账号</button>
+      <section class="account-pop" id="account-pop" aria-label="Google 账号" hidden>
+        <div class="account-card" id="account-card"></div>
+        <div class="web-entry" id="web-entry" hidden>
+          <button class="btn ghost" id="btn-open-web">在浏览器中打开网页版</button>
+          <p class="hint">在系统浏览器里访问同一份本地书架，仅在桌面端运行时可用。</p>
+        </div>
+      </section>
+    </div>
+    <button class="btn ghost sync-badge" id="btn-sync" data-state="off"><span class="ico" aria-hidden="true">○</span><span class="lbl">未登录</span></button>
+    <div class="theme-entry">
+      <button type="button" class="btn ghost" id="btn-theme" aria-label="切换主题" title="切换主题" aria-expanded="false" aria-controls="theme-pop"><span aria-hidden="true"></span></button>
+      <section id="theme-pop" aria-labelledby="theme-pop-title" hidden>
+        <h2 id="theme-pop-title">外观主题</h2>
+        <div class="theme-samples">
+          <button type="button" class="theme-sample" data-theme-value="lumen" aria-pressed="true">
+            <span class="theme-paper" aria-hidden="true"></span><strong>晨光</strong><small>浅白纸面</small>
+          </button>
+          <button type="button" class="theme-sample" data-theme-value="obsidian" aria-pressed="false">
+            <span class="theme-paper" aria-hidden="true"></span><strong>墨夜</strong><small>黑底白字</small>
+          </button>
+          <button type="button" class="theme-sample" data-theme-value="pine" aria-pressed="false">
+            <span class="theme-paper" aria-hidden="true"></span><strong>松烟</strong><small>墨绿纸面、黄白字</small>
+          </button>
+          <button type="button" class="theme-sample" data-theme-value="walnut" aria-pressed="false">
+            <span class="theme-paper" aria-hidden="true"></span><strong>褐卷</strong><small>棕色纸面、白字</small>
+          </button>
+        </div>
+      </section>
+    </div>
+    <button class="btn ghost" id="btn-settings">API 设置 <span class="api-state" id="api-state" hidden><span class="dot" aria-hidden="true"></span>未配置</span></button>
+    <button class="btn primary" id="btn-import" title="Ctrl + O" hidden>导入论文</button>
+  </header>
+
+  <main class="layout" id="layout">
+    <aside class="toc panel" id="toc" aria-label="目录">
+      <div class="panel-head"><h2>目录</h2></div>
+      <div class="toc-meta" id="toc-meta"></div>
+      <nav id="toc-list" class="toc-list"></nav>
+    </aside>
+
+    <section class="reader" id="reader" tabindex="-1">
+      <div id="reader-tools" hidden>
+        <div id="trial-banner" hidden></div>
+        <div id="flow-zoom" hidden></div>
+      </div>
+      <div id="empty" class="home">
+        <div class="home-content">
+          <header class="home-head">
+            <div class="home-intro">
+              <p class="kicker">MARGINALIA · LIBRARY</p>
+              <div class="home-title-line"><h1>书库</h1><p class="home-tagline" lang="en">in the margins</p></div>
+              <p class="home-stats" id="home-stats"><span class="number">[0]</span> 册 · <span class="number">[0]</span> 词收藏 · <span class="number">[0]</span> 词待复习</p>
+              <div class="home-import">
+                <button class="btn primary" id="btn-home-import" hidden>导入论文</button>
+                <p class="hint">也可以把 PDF 拖进窗口</p>
+              </div>
+            </div>
+            <aside id="desk" class="home-desk" aria-label="案头" hidden></aside>
+          </header>
+          <section class="home-main" id="bookshelf" aria-labelledby="bookshelf-title">
+            <h2 id="bookshelf-title" tabindex="-1">书架</h2>
+            <div class="shelf-toolbar">
+              <div id="shelf-folders"></div>
+              <div class="shelf-controls">
+                <input class="input" id="shelf-query" type="search" placeholder="筛选书脊…" aria-label="筛选书脊" aria-keyshortcuts="/">
+                <select class="input" id="shelf-sort" aria-label="书架排序">
+                  <option value="recent">最近阅读</option>
+                  <option value="added">导入时间</option>
+                  <option value="discipline">学科</option>
+                  <option value="thickness">厚度</option>
+                </select>
+              </div>
+            </div>
+            <div id="shelf-folder-edit"></div>
+            <p id="shelf-match-status" class="shelf-match-status" role="status"></p>
+            <div id="shelf-rows" role="grid" aria-label="书脊"></div>
+          </section>
+          <section class="home-main home-recs" aria-label="为你推荐" id="home-recs" tabindex="-1"></section>
+        </div>
+      </div>
+      <section id="search" class="search-page" aria-label="找论文" hidden></section>
+      <article id="flow" class="sheet manuscript" lang="en" tabindex="-1" hidden></article>
+      <div id="pdfview" class="pdfview" hidden></div>
+    </section>
+
+    <aside class="margin panel" id="margin" aria-label="页边">
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-tab="notes">评注</button>
+        <button role="tab" aria-selected="false" data-tab="card">词卡</button>
+        <button role="tab" aria-selected="false" data-tab="vocab">收藏词 <span class="count" id="vocab-count"></span></button>
+      </div>
+      <div class="tabpane" id="pane-notes"></div>
+      <div class="tabpane" id="pane-card" hidden></div>
+      <div class="tabpane" id="pane-vocab" hidden></div>
+    </aside>
+  </main>
+
+  <aside id="bookplate" class="bookplate" aria-label="藏书签" hidden inert></aside>
+
+  <!-- ink layer for the selection animation -->
+  <svg id="ink" class="ink-layer" aria-hidden="true"></svg>
+  <div id="drop-hint" class="drop-hint" hidden><div>松手即可导入这篇 PDF</div></div>
+
+  <dialog id="dlg-toc" class="drawer" aria-labelledby="toc-title">
+    <div class="dlg-head"><h2 id="toc-title">目录</h2><button class="btn icon" data-close aria-label="关闭">×</button></div>
+    <div id="toc-drawer-content"></div>
+  </dialog>
+
+  <!-- import -->
+  <dialog id="dlg-import" class="modal">
+    <form method="dialog" id="form-import">
+      <div class="dlg-head"><h2>导入论文</h2><button type="button" class="btn icon" data-close aria-label="关闭">×</button></div>
+      <div class="seg import-tabs" role="tablist" aria-label="导入方式">
+        <button type="button" role="tab" id="itab-file" aria-controls="ipane-file" aria-selected="true" data-itab="file">本地文件</button>
+        <button type="button" role="tab" id="itab-url" aria-controls="ipane-url" aria-selected="false" data-itab="url">arXiv / 链接</button>
+        <button type="button" role="tab" id="itab-drive" aria-controls="ipane-drive" aria-selected="false" data-itab="drive">Google Drive</button>
+      </div>
+      <div class="import-panels">
+        <div class="ipane" id="ipane-file" role="tabpanel" aria-labelledby="itab-file">
+          <label class="dropzone" id="dropzone" role="button" tabindex="0">
+            <input type="file" accept="application/pdf,.pdf" id="file-input" hidden>
+            <strong>拖放 PDF 到这里，或点击选择文件</strong>
+            <span>PDF 在本机解析。启用排版校对时，会将抽取的短文本片段发往所选模型。</span>
+          </label>
+        </div>
+        <div class="ipane" id="ipane-url" role="tabpanel" aria-labelledby="itab-url" hidden>
+          <label class="field"><span class="label">arXiv 编号 / PDF 链接</span>
+          <input class="input mono" id="url-input" placeholder="例如 2307.09288、https://arxiv.org/abs/2307.09288 或 PDF 直链" autocomplete="off"></label>
+        </div>
+        <div class="ipane drive-pane" id="ipane-drive" role="tabpanel" aria-labelledby="itab-drive" hidden></div>
+      </div>
+      <div class="folder-pick" id="import-folders"></div>
+      <div id="import-toasts" class="import-toasts"></div>
+      <p class="form-msg" id="import-msg" role="status"></p>
+      <div class="dlg-foot">
+        <button type="button" class="btn ghost" data-close>取消</button>
+        <button class="btn primary" id="btn-import-url" value="default" hidden>开始导入</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- progress -->
+  <dialog id="dlg-progress" class="modal small">
+    <div class="progress-body">
+      <p id="progress-step">正在读取 PDF 文字层…</p>
+      <div class="bar"><i id="progress-bar"></i></div>
+      <p class="hint" id="progress-time"></p>
+      <div class="dlg-foot"><button class="btn ghost" id="btn-cancel-import">取消导入</button></div>
+    </div>
+  </dialog>
+
+  <!-- settings -->
+  <dialog id="dlg-settings" class="modal">
+    <form method="dialog" id="form-settings">
+      <div class="dlg-head"><h2>API 设置</h2><button type="button" class="btn icon" data-close aria-label="关闭">×</button></div>
+      <p class="note">API Key 经本机服务转发给目标接口，不写入日志。未登录 Google 或取消下方「随 Google 账号同步」时，只保存在这台电脑；勾选同步后，会存入你自己 Google Drive 的应用数据区。</p>
+      <div class="field"><span class="label">预设</span><div class="chips" id="presets"></div></div>
+      <label class="field"><span class="label">接口地址（Base URL）</span><input class="input mono" name="base" placeholder="https://api.deepseek.com" required></label>
+      <label class="field"><span class="label">API Key</span>
+        <span class="input-row"><input class="input mono" name="key" type="password" placeholder="sk-..." autocomplete="off"><button type="button" class="btn ghost" id="btn-reveal">显示</button></span></label>
+      <label class="field"><span class="label">模型名称</span><input class="input mono" name="model" placeholder="deepseek-flash" required></label>
+      <p class="note usage-line" id="usage-line" role="status"></p>
+      <label class="check"><input type="checkbox" name="syncKey" checked> <span>随 Google 账号同步 API Key<small>登录 Google 后，接口地址、模型和 API Key 会存进你自己 Drive 里只有 Marginalia 能读的隐藏区域，换电脑登录即可直接使用。取消勾选则 Key 只留在这台电脑。</small></span></label>
+      <label class="check"><input type="checkbox" name="reflowAssist" checked> <span>LLM 排版校对<small>导入或首次打开未校对的论文时自动校对一次（约 2–6 千 token），仅发送抽取的短片段。</small></span></label>
+      <label class="check"><input type="checkbox" name="autoAnalyze"> <span>导入论文后自动生成成就与局限评注<small>关闭后仍可在「评注」栏手动生成。</small></span></label>
+      <label class="check"><input type="checkbox" name="clickLookup" checked> <span>点击单词即查词（点读）<small>单击英文单词即可在页边查词，拖选仍可查短语；关闭后仅保留拖选查词与点击回看已收藏词。</small></span></label>
+      <label class="check"><input type="checkbox" name="reduceMotion"> <span>减少界面动效<small>关闭书架翻书、页面切换和背景的动画，只保留简单淡入。</small></span></label>
+      <fieldset class="group theme-options">
+        <legend>外观主题</legend>
+        <label class="theme-option"><input type="radio" name="theme" value="lumen" checked> <span>晨光<small>浅白纸面</small></span></label>
+        <label class="theme-option"><input type="radio" name="theme" value="obsidian"> <span>墨夜<small>黑底白字</small></span></label>
+        <label class="theme-option"><input type="radio" name="theme" value="pine"> <span>松烟<small>墨绿纸面、黄白字</small></span></label>
+        <label class="theme-option"><input type="radio" name="theme" value="walnut"> <span>褐卷<small>棕色纸面、白字</small></span></label>
+        <label class="theme-option"><input type="radio" name="theme" value="auto"> <span>跟随系统</span></label>
+      </fieldset>
+      <fieldset class="group" id="google-group" disabled>
+        <legend>Google 账号与云同步</legend>
+        <p class="note">用于登录你的 Google 账号，把书架、评注与收藏词同步到 Drive 应用数据区，并直接导入 Drive 里的 PDF。凭据由本机服务保存（桌面端加密存储），不写入日志。</p>
+        <label class="field"><span class="label">客户端 ID（Client ID）</span>
+          <input class="input mono" name="gClientId" placeholder="1234567890-xxxx.apps.googleusercontent.com" autocomplete="off">
+          <small class="help">在 Google Cloud 创建「桌面应用」OAuth 客户端后获得，以 .apps.googleusercontent.com 结尾。</small></label>
+        <label class="field"><span class="label">客户端密钥（Client Secret）</span>
+          <span class="input-row"><input class="input mono" name="gClientSecret" type="password" placeholder="GOCSPX-..." autocomplete="off"><button type="button" class="btn ghost" id="btn-reveal-g">显示</button></span>
+          <small class="help" id="g-secret-help">与客户端 ID 成对生成，只保存在本机服务里，不暴露给页面。</small></label>
+        <div class="row"><button type="button" class="btn link" id="btn-open-gsetup">重新打开配置向导</button><button type="button" class="btn link" id="btn-clear-google" hidden>清除 Google 配置</button></div>
+        <details class="guide">
+          <summary>怎么获取客户端 ID 和密钥？（约 5 分钟）</summary>
+          <ol>
+            <li><b>创建项目</b>：在浏览器打开 console.cloud.google.com 并登录。点左上角项目选择器 → 新建项目（New Project），名称填 Marginalia，创建后切换到这个项目。</li>
+            <li><b>启用 Drive API</b>：左侧菜单「API 和服务 → 库」，搜索 Google Drive API，进入后点「启用」。</li>
+            <li><b>设置同意屏幕</b>：打开左侧 Google Auth Platform（旧版叫「OAuth 同意屏幕」），按引导填写应用名称 Marginalia 和你的邮箱；受众类型选「外部（External）」并保存。</li>
+            <li><b>把自己加入测试用户</b>：在「受众（Audience）」页找到「测试用户」，点「添加用户」，填入你要登录的 Gmail 地址并保存。不加自己，登录时会被拦截。</li>
+            <li><b>创建桌面应用客户端</b>：打开左侧「客户端（Clients）」（旧版为「凭据 → 创建凭据 → OAuth 客户端 ID」），应用类型选「桌面应用（Desktop app）」，名称填 Marginalia Desktop，点「创建」。</li>
+            <li><b>复制 ID 和密钥</b>：把弹窗里的客户端 ID（….apps.googleusercontent.com）和客户端密钥（GOCSPX-…）分别粘贴到上面两个输入框。</li>
+            <li><b>保存并登录</b>：点「保存设置」，回到书库，在顶栏打开「Google 账号」，再点「使用 Google 账号登录」。</li>
+          </ol>
+          <p class="callout">关于登录有效期：自建应用处于「测试」状态时，Google 会让登录在约 7 天后过期。到期后同步会暂停，再点一次「重新登录」即可恢复，书架和收藏词不会丢失。</p>
+        </details>
+      </fieldset>
+      <fieldset class="group" id="interests-group">
+        <legend>研究兴趣</legend>
+        <p class="note">用于首页「为你推荐」每天筛选近三年的开放获取论文。填写英文术语或学科名效果更准确，最多添加 8 个。</p>
+        <div id="interests-field" class="interests-field"></div>
+      </fieldset>
+      <fieldset class="group" id="scholar-group">
+        <legend>OpenAlex 检索（可选）</legend>
+        <label class="field"><span class="label">OpenAlex API Key</span>
+          <span class="input-row"><input class="input mono" name="oaKey" type="password" placeholder="选填，免费额度用完时用于恢复完整检索" autocomplete="off"><button type="button" class="btn ghost" id="btn-reveal-oa">显示</button></span>
+          <small class="help">不填也可使用每日免费额度；额度用完时会自动降级为 arXiv。密钥仅保存在本机。可在 openalex.org 免费注册获取。</small></label>
+        <button type="button" class="btn link" id="btn-clear-oa" hidden>清除密钥</button>
+      </fieldset>
+      <p class="form-msg" id="settings-msg" role="status"></p>
+      <div class="dlg-foot">
+        <button type="button" class="btn ghost" id="btn-test">测试连接</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-close>取消</button>
+        <button class="btn primary" value="save" id="btn-save-settings">保存设置</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- confirm -->
+  <dialog id="dlg-gsetup" class="modal" aria-labelledby="gsetup-title">
+    <form method="dialog" id="form-gsetup">
+      <div class="dlg-head"><h2 id="gsetup-title">连接 Google 账号</h2><button type="button" class="btn icon" data-close aria-label="关闭">×</button></div>
+      <p class="note">Marginalia 不经过任何第三方服务器：你在自己的 Google Cloud 里建一个免费的登录凭据，只需做一次，以后点「使用 Google 账号登录」就能直接登录。</p>
+      <ol class="stepper" id="gsetup-steps">
+        <li data-step="1"><button type="button"><span class="n">1</span><span class="t">新建项目</span></button></li>
+        <li data-step="2"><button type="button"><span class="n">2</span><span class="t">启用 Drive</span></button></li>
+        <li data-step="3"><button type="button"><span class="n">3</span><span class="t">同意屏幕</span></button></li>
+        <li data-step="4"><button type="button"><span class="n">4</span><span class="t">创建凭据</span></button></li>
+      </ol>
+      <section class="gstep" data-step="1">
+        <h3>新建一个 Google Cloud 项目</h3>
+        <p>点下面的按钮，在浏览器里登录 Google，项目名称填 <b>Marginalia</b>，点「创建」。创建完成后确认左上角已切换到这个项目。</p>
+        <button type="button" class="btn ghost" data-open="https://console.cloud.google.com/projectcreate">打开「新建项目」页 ↗</button>
+      </section>
+      <section class="gstep" data-step="2" hidden>
+        <h3>启用 Google Drive API</h3>
+        <p>打开后点蓝色的「启用（Enable）」。这一步让 Marginalia 能读取你选中的 PDF，并把书架同步到 Drive 应用数据区。</p>
+        <button type="button" class="btn ghost" data-open="https://console.cloud.google.com/apis/library/drive.googleapis.com">打开 Drive API 页 ↗</button>
+      </section>
+      <section class="gstep" data-step="3" hidden>
+        <h3>设置同意屏幕，并把自己加为测试用户</h3>
+        <ol class="substeps">
+          <li><b>品牌</b>：按引导填写应用名称 <b>Marginalia</b> 和你的邮箱，受众选「外部（External）」。
+            <button type="button" class="btn ghost sm" data-open="https://console.cloud.google.com/auth/branding">打开「品牌」页 ↗</button></li>
+          <li><b>测试用户（最容易漏）</b>：打开「受众」页，在「测试用户」一栏点「+ Add users」，填入你要登录的 Gmail 地址并保存。
+            <button type="button" class="btn ghost sm" data-open="https://console.cloud.google.com/auth/audience">打开「受众」页 ↗</button></li>
+        </ol>
+        <p class="callout warn">漏掉第 2 步，登录时 Google 会显示「禁止访问：Marginalia 尚未完成 Google 验证流程」（错误 403：access_denied）。这不是故障：把自己加进测试用户后重新登录即可，不需要提交验证。</p>
+      </section>
+      <section class="gstep" data-step="4" hidden>
+        <h3>创建「桌面应用」凭据</h3>
+        <p>应用类型选「桌面应用（Desktop app）」，点「创建」，然后在弹窗里点「下载 JSON」。把下载的文件拖到下面，或者手动粘贴客户端 ID 和密钥。</p>
+        <button type="button" class="btn ghost" data-open="https://console.cloud.google.com/auth/clients/create">打开「创建客户端」页 ↗</button>
+        <label class="json-drop" id="gsetup-drop" tabindex="0">
+          <input type="file" accept=".json,application/json" id="gsetup-file" hidden>
+          <b>拖入下载的 client_secret_….json</b><span>或点这里选择文件</span>
+        </label>
+        <label class="field"><span class="label">客户端 ID</span><input class="input mono" name="cid" placeholder="1234567890-xxxx.apps.googleusercontent.com" autocomplete="off"></label>
+        <label class="field"><span class="label">客户端密钥</span><span class="input-row"><input class="input mono" name="csecret" type="password" placeholder="GOCSPX-..." autocomplete="off"><button type="button" class="btn ghost" id="gsetup-reveal">显示</button></span></label>
+        <p class="callout">凭据仅保存在本机安全存储中，不上传也不写入日志。个人自建应用处于测试状态时，登录约 7 天后需重新点一次登录按钮，本地书架与收藏词不会丢失。</p>
+      </section>
+      <p class="form-msg" id="gsetup-msg" role="status"></p>
+      <div class="dlg-foot">
+        <button type="button" class="btn ghost" id="gsetup-prev">上一步</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn primary" id="gsetup-next">我已完成，下一步</button>
+        <button type="submit" class="btn primary" id="gsetup-save" hidden>保存并登录</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dlg-confirm" class="modal small" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+    <form id="form-confirm">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-body"></p>
+      <div class="dlg-foot"><button class="btn ghost" value="no" id="confirm-no">取消</button><button class="btn danger" value="yes" id="confirm-yes">移除论文</button></div>
+    </form>
+  </dialog>
+
+  <!-- review -->
+  <div id="review" class="review" role="dialog" aria-modal="true" aria-labelledby="review-title" hidden inert data-world="cosmos">
+    <div id="review-cosmos" aria-hidden="true"></div>
+    <div class="review-top">
+      <div class="rv-hud-tl"><span>ORBITAL REVIEW</span><h2 id="review-title">复习</h2></div>
+      <div class="rv-hud-tr"><button class="btn ghost" id="btn-review-close" title="Esc" aria-keyshortcuts="Escape">返回</button></div>
+      <div class="rv-hud-bl"><p class="review-stat" id="review-stat"></p></div>
+      <div class="rv-hud-br">Space 翻面 · 1–4 打分 · Esc 退出</div>
+    </div>
+    <div class="review-stage" id="review-stage"></div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+#scene {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg);
+}
+.scene-sky, .scene-grain, .scene-shards { position: absolute; inset: 0; }
+.scene-sky {
+  background: radial-gradient(120% 70% at 50% 100%, var(--sky-horizon), transparent 60%),
+    linear-gradient(to top, var(--sky-horizon), var(--sky-mid) 45%, var(--sky-top));
+}
+.scene-sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent, var(--bg) 140px);
+  opacity: 0;
+  transition: opacity 360ms var(--sc-ease-reveal);
+}
+.star-chart {
+  position: absolute;
+  fill: none;
+  stroke: var(--star-ink);
+  stroke-width: 1;
+  opacity: 1;
+  transition: opacity 360ms var(--sc-ease-reveal);
+}
+.star-chart-large {
+  width: min(560px, 100vw);
+  right: -48px;
+  top: -150px;
+  animation: chart-turn 140s linear infinite;
+}
+.star-chart-small {
+  width: min(284px, 62vw);
+  bottom: -108px;
+  left: -86px;
+  animation: chart-turn 200s linear infinite reverse;
+}
+@keyframes chart-turn { to { transform: rotate(360deg); } }
+.star-ticks { stroke-width: 5; stroke-dasharray: .055 .945; }
+.star-points { fill: var(--star-ink); }
+
+.scene-shards { transition: opacity 360ms var(--sc-ease-reveal); }
+.scene-shards i {
+  position: absolute;
+  width: var(--shard-w);
+  height: var(--shard-h);
+  left: var(--shard-x);
+  top: var(--shard-y);
+  clip-path: polygon(13% 16%, 94% 0, 76% 79%, 0 100%);
+  background: linear-gradient(135deg, var(--shard-light), var(--shard-tint));
+  border: 1px solid var(--shard-light);
+  backdrop-filter: blur(6px);
+  animation: glass-float var(--shard-time) ease-in-out infinite alternate;
+  animation-delay: var(--shard-delay);
+}
+.scene-shards i:nth-child(1) { --shard-x: 4%; --shard-y: 13%; --shard-w: 70px; --shard-h: 138px; --shard-time: 28s; --shard-delay: -4s; }
+.scene-shards i:nth-child(2) { --shard-x: 27%; --shard-y: 5%; --shard-w: 42px; --shard-h: 71px; --shard-time: 22s; --shard-delay: -12s; }
+.scene-shards i:nth-child(3) { --shard-x: 55%; --shard-y: 23%; --shard-w: 108px; --shard-h: 62px; --shard-time: 32s; --shard-delay: -6s; }
+.scene-shards i:nth-child(4) { --shard-x: 71%; --shard-y: 8%; --shard-w: 51px; --shard-h: 99px; --shard-time: 34s; --shard-delay: -18s; }
+.scene-shards i:nth-child(5) { --shard-x: 84%; --shard-y: 30%; --shard-w: 65px; --shard-h: 45px; --shard-time: 25s; --shard-delay: -11s; }
+.scene-shards i:nth-child(6) { --shard-x: 94%; --shard-y: 12%; --shard-w: 46px; --shard-h: 114px; --shard-time: 30s; --shard-delay: -2s; }
+@keyframes glass-float {
+  from { transform: translate(-7px, -10px) rotate(-3deg); }
+  to { transform: translate(7px, 10px) rotate(3deg); }
+}
+.scene-glow {
+  position: absolute;
+  width: min(54vw, 620px);
+  aspect-ratio: 1;
+  left: -8%;
+  top: -35%;
+  border-radius: 50%;
+  background: var(--glow);
+  filter: blur(60px);
+  mix-blend-mode: screen;
+  opacity: .4;
+  transition: opacity 360ms var(--sc-ease-reveal);
+}
+.scene-grain {
+  opacity: .035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+body.reading .scene-sky::after { opacity: 1; }
+body.reading #scene :is(.star-chart, .scene-shards, .scene-glow) { opacity: 0; }
+body.reading #scene :is(.star-chart, .scene-shards i),
+body:has(#review:not([hidden])) #scene :is(.star-chart, .scene-shards i),
+body.scene-paused :is(.star-chart, .scene-shards i, .star-intro, .book-opening-line i) { animation-play-state: paused; }
+
+#scene .star-intro {
+  fill: none;
+  stroke: var(--star-ink);
+  stroke-width: 1;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: chart-trace 760ms var(--sc-ease-reveal) both;
+}
+@keyframes chart-trace {
+  65% { opacity: 1; }
+  to { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.star-chart, #scene .scene-shards i, #scene .star-intro) { animation: none; }
+  #scene *, #scene *::after { transition-duration: 150ms; }
+}
+[data-reduce-motion] :is(.star-chart, #scene .scene-shards i, #scene .star-intro) { animation: none; }
+[data-reduce-motion] #scene *, [data-reduce-motion] #scene *::after { transition-duration: 150ms; }

@@ -1,0 +1,78 @@
+# orch 的 agent 配置。每个 [agents.<名字>] 是一个可以调用的 agent。
+# cmd   : 要执行的命令（列表写法，不经过 shell）。任务内容怎么传给 agent：
+#         - 默认通过 stdin 传进去
+#         - cmd 里写了 {prompt_file}：换成任务文件的路径（agent 自己去读），不再用 stdin
+#         - cmd 里写了 {prompt}：直接换成任务全文（任务很长时不推荐，尤其是 Windows）
+# label : 看板上显示的名字      role : 一句话说明它负责什么
+# env   : （可选）额外的环境变量，例如 env = { NO_COLOR = "1" }
+# 改完后运行  python orch.py doctor  检查。
+
+[settings]
+dashboard_port = 8765
+max_review_rounds = 2      # 每个分支最多自动审查几轮
+default_dispatch_to = "codex"   # 分道里没配 default 时才用它
+default_plan_agent = "gemini"
+default_review_agent = "claude-review"
+commander = "claude"
+quota_cooldown_minutes = 60   # 非 Codex 的 agent 报额度错误后，多久内不再派给它
+quota_threshold = 100         # Codex 5 小时 / 每周额度用到这个百分比就先不派给它
+auto_dashboard = true        # 调用 agent 时看板没开就自动在后台拉起来
+skills_index = "D:/Agents/skills/README.md"   # 本机共享 skills 库入口；plan/dispatch/run 会自动提醒 agent 去读
+
+# 分道：派活单里写「类型：复杂 / 简单 / 调研」（或 dispatch --lane），按顺序挑第一个额度够的；
+# 运行中额度用完，orch 会把同一张派活单自动交给下一个。没写类型的走 default 这条道。
+# 特殊写法："@commander" = 交还主控 Claude 在自己的会话里做；"gemini+deepseek" = 两人并行各做一份。
+[settings.lanes]
+# 平时全部优先 ChatGPT (Codex)。Codex 额度不够时（2026-11-30 用户定的分工）：
+complex = ["codex", "@commander"]          # 大方向决定、复杂逻辑 → 主控 Claude
+simple = ["codex", "deepseek"]             # 重复性、逻辑简单的代码 → DeepSeek
+research = ["codex", "gemini+deepseek"]    # 上网查询调研 → Gemini 和 DeepSeek 并行
+backend = ["codex", "@commander"]          # 旧写法「后端 / 前端」按复杂处理
+frontend = ["codex", "@commander"]
+default = ["codex", "@commander"]          # 派活单没写类型时按复杂处理
+
+[agents.claude]
+label = "Claude"
+role = "总指挥：大框架 · 审美设计 · 验收"
+color = "#E07A55"
+cmd = ["claude", "-p"]
+
+[agents.gemini]
+label = "Gemini (Antigravity)"
+role = "副指挥：设计灵感 · 文案润色 · 并列方案 · 验收"
+color = "#9B7BFF"
+# Gemini CLI 已不支持用 Google 账号登录，改用 Antigravity CLI (agy) 的 headless 模式。
+# agy 从参数读任务，所以用 {prompt_file}：orch 会换成任务文件路径，让它自己去读。
+cmd = ["agy", "-p", "Read the file {prompt_file} and carry out the task described in it."]
+
+[agents.deepseek]
+label = "DeepSeek"
+role = "后备：调研 + 简单重复代码（Codex 额度不够时）"
+color = "#3E6FDB"
+# 通过 DeepSeek Harness (dsh) 的 headless 模式调用：做完一个任务就退出。
+# {prompt_file} 会被换成任务文件路径，让 dsh 自己去读。模型在 dsh 自己的配置里选。
+# --patch 叠加项目里的 dsh-headless.patch.yml（上下文到约 15 万就压缩、大输出落文件），省 token。
+cmd = ["dsh", "--profile", "headless", "--patch", "dsh-headless.patch.yml", "Read the file {prompt_file} and carry out the task described in it."]
+# 备用：通过 Codex CLI 调用
+# cmd = ["codex", "exec", "--full-auto", "-m", "deepseek-v4-pro", "-"]
+
+[agents.codex]
+label = "ChatGPT (Codex)"
+role = "执行：所有派活优先（用 ChatGPT 账号额度）"
+color = "#C9C3F0"
+# Codex CLI 用 ChatGPT 账号登录（codex login），模型 gpt-6.2-sol。"-" 表示从 stdin 读任务。
+# 显式指定 model_provider="openai"，避免走到 ~/.codex 里配的 deepseek provider。
+# workspace-write：只能改项目目录。推理强度用 high（xhigh 太费额度，需要时可改）。
+cmd = ["codex", "exec", "-m", "gpt-6.2-sol", "-c", "model_provider=\"openai\"",
+       "-c", "model_reasoning_effort=\"high\"", "-s", "workspace-write", "--color", "never", "-"]
+quota_probe = "codex"   # 派活前读 ~/.codex/sessions 里最近的额度快照，用完了就直接跳到下一个
+
+[agents.claude-review]
+label = "Claude Review"
+role = "审查 PR（只读）"
+color = "#C9694A"
+# 用比总指挥低一档的 Opus 5 审查，省额度。diff 从 stdin 传入。
+# 只给 Read/Grep/Glob（只读），不加载 MCP 和 skills 列表，effort 用 medium，不存会话。
+cmd = ["claude", "-p", "--model", "claude-opus-5", "--effort", "medium",
+       "--tools", "Read,Grep,Glob", "--strict-mcp-config", "--disable-slash-commands",
+       "--no-session-persistence"]

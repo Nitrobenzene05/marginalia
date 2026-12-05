@@ -1,0 +1,19 @@
+{
+  "task": "tasks/parse-v4.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/parse.js",
+    "public/core/pdf.js",
+    "public/core/figures.js",
+    "tests/parse.test.mjs",
+    "tests/figures.test.mjs",
+    "tests/private-papers.test.mjs",
+    "receipts/parse-v4.json"
+  ],
+  "tests": {
+    "command": "NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": true,
+    "summary": "Windows 下设置同值 NODE_OPTIONS 后执行。123 项通过，0 项失败，0 项跳过。包括两篇本地论文、ACS Omega 和 arXiv 夹具。另模拟两个私人文件均缺失，两个测试均跳过。"
+  },
+  "notes": "1. 以摘要首行后的基线间距与横向对齐追踪续行，跨原有分组完整提取摘要。缺少摘要标记或版式突变的摘要仍依赖现有识别。\n2. 超大节标题符号先与同一基线附近的大写标题对齐。独立短行的方块、破折号和圆点前缀按节标题显示，适用已列出的前缀字形。\n3. 数字编号标题检查首字母、末尾虚词与上一行的标点和位置。正文行距内的未完句不能引出编号标题，间距明显增大的行仍按章节候选处理。\n4. 同一章节内保留图注前最近的正文段，用句末标点、括号、小写字母和化学式开头判断跨栏、跨页、跨图的续写。小号下标按基线和相邻字形归位，使右栏句子保持原顺序。跨页合并限相邻页。未提供的日本期刊论文用合成断段和引用样式覆盖。\n5. 用图注起行的边界、缩进、字号和行距接续短尾，Urabe Figure 2、Figure 3 和 Tachibana Figure 1 均通过断言。字体或缩进突变的图注仍可能误切。\n6. 超大方块误映射的连字符归入对应节标题。保留 PDF.js 单列的空格，其他间隔按正文行字号推断。错误字宽与没有间隔信息的词边界仍可能漏空格。\n7. 文档中至少两处小写词内部的大写 D 才触发 ff 修复。缺 i 的 ff 仅在正确词形有文内证据或命中常用词形时补回。混合大小写缩写和示例人名保留，词表外且无佐证的损坏保留。\n8. 大写字母和数字边界、常见后缀、文内见过的复合词保留行末连字符。未见过且无后缀线索的英文复合词仍可能丢连字符。\n9. Table 标题下方的重复对齐短单元格触发表格裁图，Table 1 和 Table 2 已验证，图注保留在对应裁图之后。稀疏表格、跨页表格和表题在下方的版式缺少验证。已有 equation 块收拢公式及其上下标，公式字体的异常字符映射可能仍留在文本。\n10. 配对图块紧贴相应图注之前。与首页摘要纵向重叠的无图注 TOC 图从重排正文省略。PARSE_VERSION 由主控更新。"
+}

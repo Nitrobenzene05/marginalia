@@ -1,0 +1,188 @@
+/* Marginalia · motion. Gemini's "Marginalia Callout" (idea A) + the cinnabar seal from idea B.
+   What it explains: the ink stroke marks *which* word was looked up; the leader line says the card
+   on the right belongs to that word; the seal confirms the word went into the collection.
+   Timeline: 0–220ms ink (staggered for multiple lines) · 90–310ms margin tick · 120–290ms leader
+   · 120–400ms card settles · 200–380ms headword · seal 200ms on save.
+   Only transform / opacity / stroke-dashoffset animate. Reduced motion: no drawing, 150ms fades. */
+
+.ink-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 5; overflow: visible; }
+.ink-layer .wash { fill: var(--selection-bg); opacity: 0; animation: ink-fade 120ms var(--ease-out) forwards; }
+.ink-layer .stroke {
+  fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: var(--len); stroke-dashoffset: var(--len);
+  animation: ink-draw 220ms var(--ease-out) forwards;
+}
+.ink-layer .blot { fill: var(--accent); opacity: 0; transform-box: fill-box; transform-origin: center; animation: ink-blot 200ms var(--ease-out) 190ms forwards; }
+.ink-layer .leader {
+  fill: none; stroke: var(--accent); stroke-width: 1; stroke-opacity: .55; stroke-dasharray: var(--len); stroke-dashoffset: var(--len);
+  animation: ink-draw 170ms var(--ease-move) 60ms forwards;
+}
+.ink-layer .anchor { fill: var(--accent); opacity: 0; animation: ink-fade 80ms var(--ease-out) 270ms forwards; }
+.ink-layer.leaving { opacity: 0; transition: opacity var(--dur-exit-2) var(--ease-in); }
+.ink-layer.leaving-fast { opacity: 0; transition: opacity var(--dur-exit-1) var(--ease-in); }
+
+@keyframes ink-draw { to { stroke-dashoffset: 0; } }
+@keyframes ink-fade { to { opacity: 1; } }
+@keyframes ink-blot {
+  0% { opacity: 0; transform: scale(.6); }
+  60% { opacity: .85; transform: scale(1.25); }
+  100% { opacity: .7; transform: scale(1); }
+}
+
+/* the word card settling into the margin, from the leader's anchor (left) */
+.card-enter { animation: card-in var(--dur-3) var(--ease-out) 120ms both; transform-origin: left top; }
+@keyframes card-in {
+  from { opacity: 0; transform: translateX(var(--motion-shift)) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+/* the headword lands a beat later, like type settling into the chase */
+.card-enter .card-word { animation: word-land 180ms var(--ease-out) 200ms both; }
+@keyframes word-land { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* sections arriving from the LLM: staggered 32ms (follow-through) */
+.reveal > * { animation: reveal-in 200ms var(--ease-out) both; }
+.reveal > *:nth-child(2) { animation-delay: 32ms; }
+.reveal > *:nth-child(3) { animation-delay: 64ms; }
+.reveal > *:nth-child(4) { animation-delay: 96ms; }
+.reveal > *:nth-child(5) { animation-delay: 128ms; }
+@keyframes reveal-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* waiting for the model: slow pencil breathing, opacity only */
+.skeleton i { animation: breathe 2400ms ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: .35; } 50% { opacity: .75; } }
+
+/* Cinnabar seal */
+.save-btn .seal { position: relative; }
+.save-btn.stamping .seal { animation: stamp 200ms var(--ease-stamp); }
+.save-btn.stamping .seal::after {
+  content: ""; position: absolute; inset: -2px; border: 1px solid var(--stamp);
+  border-radius: 50%; pointer-events: none; animation: stamp-ring 200ms var(--ease-out) both;
+}
+@keyframes stamp {
+  0% { transform: scale(1.18) rotate(-8deg); }
+  65% { transform: scale(.95); }
+  100% { transform: none; }
+}
+@keyframes stamp-ring {
+  from { opacity: .65; transform: scale(.85); }
+  to { opacity: 0; transform: scale(1.65); }
+}
+
+/* v0.2 lookup (Gemini spec, plans/20261205-v3-design-gemini.md §5): the selected words lift off the page
+   (140ms), drift along an arc into the card's headword (340–480ms by distance) and hand over in the same frame;
+   then the explanation appears in reading order (16ms a step, ≤650ms a section, ≤1.8s in all; click,
+   Space or Enter skips). The one "loud" moment in the product. Only transform / opacity animate. */
+.fly-word {
+  position: fixed; left: 0; top: 0; z-index: 15; pointer-events: none; white-space: nowrap; color: var(--text);
+  transform-origin: left top; will-change: transform;
+}
+.fly-word::before {
+  content: ""; position: absolute; inset: -2px -4px; z-index: -1; border-radius: 2px; opacity: 0;
+  background: var(--motion-paper); box-shadow: 0 6px 10px -2px rgb(36 34 45 / .16);
+}
+.card-fade { animation: card-fade 180ms var(--ease-out) both; }
+@keyframes card-fade { from { opacity: 0; } to { opacity: 1; } }
+.card-word.awaiting { visibility: hidden; animation: none !important; }
+.card-word.landed { animation: none !important; }
+.card-explain .card-sec.pending { visibility: hidden; }
+.card-explain.typing .card-sec:not(.pending) h3 { animation: reveal-in 100ms var(--ease-out) both; }
+
+/* App feedback and WAAPI scaffolding */
+:root {
+  --button-lift: -1px;
+  --button-press: .965;
+  --button-down: 70ms;
+  --button-up: 160ms;
+  --button-ring: 0 0 0 1px color-mix(in srgb, var(--accent) 15%, transparent), 0 2px 10px color-mix(in srgb, var(--glow) 24%, transparent);
+}
+:is(.btn, .gsi-btn):where(:not(.link, .nav-btn, .pdf-zoom .btn, .seg button, .tabs button)) {
+  transition: translate var(--dur-1) var(--ease-out), scale var(--button-up) var(--ease-stamp),
+    box-shadow var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+@media (hover: hover) {
+  :where(.btn:not(.link, .nav-btn, .pdf-zoom .btn, .seg button, .tabs button), .gsi-btn):not(:disabled):hover { translate: 0 var(--button-lift); box-shadow: var(--button-ring); }
+}
+:where(.btn:not(.link, .nav-btn, .pdf-zoom .btn, .seg button, .tabs button), .gsi-btn):not(:disabled):active {
+  scale: var(--button-press);
+  transition-duration: var(--button-down);
+}
+.btn.primary { position: relative; overflow: hidden; }
+.ripple {
+  position: absolute; display: block; border-radius: 50%; border: 1px solid currentColor;
+  background: var(--motion-sheen); pointer-events: none;
+}
+[data-panel-exit][hidden] {
+  display: var(--exit-display) !important;
+  position: fixed !important;
+  left: var(--exit-left);
+  top: var(--exit-top);
+  width: var(--exit-width) !important;
+  height: var(--exit-height) !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  z-index: 2;
+  clip-path: var(--exit-clip, inset(0));
+  pointer-events: none;
+}
+.import-panels > [data-panel-exit][hidden] { position: absolute !important; }
+.margin > .tabs { z-index: 3; }
+.split-word { display: inline-block; overflow: clip; overflow-clip-margin: .12em; }
+.split-char { display: inline-block; white-space: pre; }
+.toast-slot { max-width: min(640px, 92vw); }
+.translation { display: grid; grid-template-rows: 1fr; padding: 0; }
+.translation-clip { min-height: 0; overflow: hidden; }
+.translation-body { padding: var(--space-3) var(--space-4); }
+dialog[open]::backdrop { animation: ink-fade 240ms var(--sc-ease-snap) both; }
+dialog[open][data-motion-closing]::backdrop { animation: reduced-fade-out 170ms var(--ease-in) both; }
+.drawer[open]::backdrop { animation-duration: 280ms; }
+.drawer[open][data-motion-closing]::backdrop { animation-duration: 200ms; }
+@keyframes reduced-fade-out { from { opacity: 1; } to { opacity: 0; } }
+.drop-hint:not([inert]) > div { animation: drop-breathe 2200ms ease-in-out infinite; }
+@keyframes drop-breathe {
+  0%, 100% { border-color: var(--accent); }
+  50% { border-color: var(--line-interactive); }
+}
+:where(button):is(.btn.link, .chip, .grade, .pdf-zoom button) { min-height: 24px; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --button-lift: 0px;
+    --button-press: 1;
+    --button-ring: none;
+  }
+  .ink-layer .stroke, .ink-layer .leader { animation: ink-fade 150ms linear forwards; stroke-dashoffset: 0; opacity: 0; }
+  .ink-layer :is(.leader, .blot, .anchor) { display: none; }
+  .ink-layer .stroke { animation-delay: 0ms !important; }
+  .card-enter, .card-fade, .card-enter .card-word, .reveal > *:nth-child(n),
+  .card-explain.typing .card-sec:not(.pending) h3 {
+    animation: ink-fade 150ms linear both;
+  }
+  #trial-banner { animation-duration: 150ms; }
+  dialog[open]::backdrop, dialog[open][data-motion-closing]::backdrop { animation-duration: 150ms; }
+  .bar i, .search-box::after { transition: none; }
+  .save-btn.stamping .seal { animation: ink-fade 150ms linear both; }
+  .save-btn.stamping .seal::after, .ripple { display: none; }
+  .drop-hint:not([inert]) > div { animation: none; }
+  .skeleton i { animation: none; opacity: .5; }
+}
+
+[data-reduce-motion] {
+    --button-lift: 0px;
+    --button-press: 1;
+    --button-ring: none;
+  }
+[data-reduce-motion] .ink-layer .stroke, [data-reduce-motion] .ink-layer .leader { animation: ink-fade 150ms linear forwards; stroke-dashoffset: 0; opacity: 0; }
+[data-reduce-motion] .ink-layer :is(.leader, .blot, .anchor) { display: none; }
+[data-reduce-motion] .ink-layer .stroke { animation-delay: 0ms !important; }
+[data-reduce-motion] .card-enter, [data-reduce-motion] .card-fade, [data-reduce-motion] .card-enter .card-word, [data-reduce-motion] .reveal > *:nth-child(n),
+[data-reduce-motion] .card-explain.typing .card-sec:not(.pending) h3 {
+    animation: ink-fade 150ms linear both;
+  }
+[data-reduce-motion] #trial-banner { animation-duration: 150ms; }
+[data-reduce-motion] dialog[open]::backdrop, [data-reduce-motion] dialog[open][data-motion-closing]::backdrop { animation-duration: 150ms; }
+[data-reduce-motion] .bar i, [data-reduce-motion] .search-box::after { transition: none; }
+[data-reduce-motion] .save-btn.stamping .seal { animation: ink-fade 150ms linear both; }
+[data-reduce-motion] .save-btn.stamping .seal::after, [data-reduce-motion] .ripple { display: none; }
+[data-reduce-motion] .drop-hint:not([inert]) > div { animation: none; }
+[data-reduce-motion] .skeleton i { animation: none; opacity: .5; }

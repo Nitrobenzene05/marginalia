@@ -1,0 +1,266 @@
+/* Reading palettes and appearance controls. */
+:root[data-theme="obsidian"] {
+  color-scheme: dark;
+  --bg: #0B0D11;
+  --panel: #12151C;
+  --card: #161A22;
+  --overlay: #1C212C;
+  --text: #ECEFF4;
+  --muted: #A3AAB8;
+  --faint: #7D8596;
+  --title: #8FD9B6;
+  --accent: #8FD9B6;
+  --accent-hover: #ACE5CA;
+  --accent-text: #0B0D11;
+  --accent-weak: rgb(143 217 182 / .12);
+  --stamp: #F07B70;
+  --bad: #F07B70;
+  --ok: #7ED4A2;
+  --warn: #E6B86A;
+  --info: #82B8F0;
+  --line: rgb(236 239 244 / .10);
+  --line-2: rgb(236 239 244 / .18);
+  --line-interactive: #687285;
+  --selection-bg: rgb(143 217 182 / .28);
+  --glow: #9EC9FF;
+  --paper-edge: #232A38;
+  --topbar-glass: rgb(18 21 28 / .78);
+  --bookplate-bg: rgb(24 29 38 / .88);
+  --bookplate-line: rgb(236 239 244 / .16);
+  --sky-horizon: #161C29;
+  --sky-mid: #0F131D;
+  --sky-top: #090B10;
+  --star-ink: rgb(158 201 255 / .15);
+  --home-art-lavender: #748BB8;
+  --wood-1: #252A34;
+  --wood-2: #1C2029;
+  --wood-edge: #3B4252;
+  --cabinet-bg: rgb(14 17 23 / .68);
+  --hl-metric-bg: rgb(229 184 92 / .22);
+  --hl-metric-ink: #F2C96B;
+  --hl-claim-bg: rgb(106 212 159 / .20);
+  --hl-claim-ink: #74DDA6;
+  --hl-s1-bg: rgb(112 166 255 / .22);
+  --hl-s1-ink: #8AB8FF;
+  --hl-s2-bg: rgb(240 138 98 / .22);
+  --hl-s2-ink: #F59876;
+  --hl-s3-bg: rgb(180 140 242 / .22);
+  --hl-s3-ink: #C8A6FF;
+  --hl-s4-bg: rgb(94 200 216 / .22);
+  --hl-s4-ink: #74D6E3;
+  --shard-light: rgb(180 210 255 / .10);
+  --shard-tint: rgb(180 210 255 / .025);
+  --shelf-rim: var(--line-2);
+  --endpaper: var(--overlay);
+  --front-paper: var(--card);
+}
+
+:root[data-theme="pine"] {
+  color-scheme: dark;
+  --bg: #0D1A15;
+  --panel: #12241D;
+  --card: #172D24;
+  --overlay: #1D372C;
+  --text: #F5EED6;
+  --muted: #B8C4AF;
+  --faint: #8EA18B;
+  --title: #EBC97C;
+  --accent: #EBC97C;
+  --accent-hover: #F4D99B;
+  --accent-text: #0D1A15;
+  --accent-weak: rgb(235 201 124 / .12);
+  --stamp: #F08375;
+  --bad: #F08375;
+  --ok: #86DBA8;
+  --warn: #F0BE68;
+  --info: #87C4E8;
+  --line: rgb(245 238 214 / .11);
+  --line-2: rgb(245 238 214 / .20);
+  --line-interactive: #6D8779;
+  --selection-bg: rgb(235 201 124 / .28);
+  --glow: #F5D68E;
+  --paper-edge: #244235;
+  --topbar-glass: rgb(18 36 29 / .80);
+  --bookplate-bg: rgb(23 45 36 / .90);
+  --bookplate-line: rgb(235 201 124 / .24);
+  --sky-horizon: #183529;
+  --sky-mid: #10241C;
+  --sky-top: #091410;
+  --star-ink: rgb(235 201 124 / .16);
+  --home-art-lavender: #69A389;
+  --wood-1: #2B2119;
+  --wood-2: #1F1711;
+  --wood-edge: #4E3E2E;
+  --cabinet-bg: rgb(11 23 18 / .72);
+  --hl-metric-bg: rgb(240 201 106 / .22);
+  --hl-metric-ink: #F5D176;
+  --hl-claim-bg: rgb(124 224 176 / .18);
+  --hl-claim-ink: #86E3B4;
+  --hl-s1-bg: rgb(123 180 250 / .22);
+  --hl-s1-ink: #92C2FF;
+  --hl-s2-bg: rgb(242 141 107 / .22);
+  --hl-s2-ink: #F7A07E;
+  --hl-s3-bg: rgb(194 155 245 / .22);
+  --hl-s3-ink: #CFAFFF;
+  --hl-s4-bg: rgb(100 212 218 / .20);
+  --hl-s4-ink: #7CE0E8;
+  --shard-light: rgb(235 201 124 / .10);
+  --shard-tint: rgb(235 201 124 / .025);
+  --shelf-rim: var(--line-2);
+  --endpaper: var(--overlay);
+  --front-paper: var(--card);
+}
+
+:root[data-theme="walnut"] {
+  color-scheme: dark;
+  --bg: #16110D;
+  --panel: #1F1812;
+  --card: #271E17;
+  --overlay: #30251C;
+  --text: #F6F3EE;
+  --muted: #C2B6AA;
+  --faint: #9A8C7F;
+  --title: #92D4B4;
+  --accent: #92D4B4;
+  --accent-hover: #AEE2C8;
+  --accent-text: #16110D;
+  --accent-weak: rgb(146 212 180 / .12);
+  --stamp: #F28578;
+  --bad: #F28578;
+  --ok: #84D6A5;
+  --warn: #EFC170;
+  --info: #88C0EC;
+  --line: rgb(246 243 238 / .11);
+  --line-2: rgb(246 243 238 / .20);
+  --line-interactive: #857566;
+  --selection-bg: rgb(146 212 180 / .28);
+  --glow: #E6B98A;
+  --paper-edge: #3A2C21;
+  --topbar-glass: rgb(31 24 18 / .80);
+  --bookplate-bg: rgb(39 30 23 / .90);
+  --bookplate-line: rgb(246 243 238 / .18);
+  --sky-horizon: #2A1E16;
+  --sky-mid: #1D1510;
+  --sky-top: #110D0A;
+  --star-ink: rgb(230 185 138 / .15);
+  --home-art-lavender: #B58963;
+  --wood-1: #36281E;
+  --wood-2: #281D15;
+  --wood-edge: #5C4636;
+  --cabinet-bg: rgb(20 15 11 / .72);
+  --hl-metric-bg: rgb(240 197 102 / .22);
+  --hl-metric-ink: #F5CE73;
+  --hl-claim-bg: rgb(116 209 162 / .20);
+  --hl-claim-ink: #82DFAF;
+  --hl-s1-bg: rgb(122 174 245 / .22);
+  --hl-s1-ink: #90BEFF;
+  --hl-s2-bg: rgb(240 135 98 / .22);
+  --hl-s2-ink: #F79D7A;
+  --hl-s3-bg: rgb(192 150 240 / .22);
+  --hl-s3-ink: #CCA8FF;
+  --hl-s4-bg: rgb(96 206 214 / .22);
+  --hl-s4-ink: #78DCE6;
+  --shard-light: rgb(230 185 138 / .10);
+  --shard-tint: rgb(230 185 138 / .025);
+  --shelf-rim: var(--line-2);
+  --endpaper: var(--overlay);
+  --front-paper: var(--card);
+}
+
+:root:is([data-theme="obsidian"], [data-theme="pine"], [data-theme="walnut"]) {
+  --figure-blend: normal;
+  --toast-link: var(--card);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / .45), 0 2px 8px rgb(0 0 0 / .24);
+}
+:root:is([data-theme="obsidian"], [data-theme="pine"], [data-theme="walnut"]) .manuscript .fig-frame img {
+  background: var(--figure-matte);
+  padding: 6px;
+  border-radius: 4px;
+  filter: brightness(.92);
+}
+:root:is([data-theme="obsidian"], [data-theme="pine"], [data-theme="walnut"]) .pdf-page {
+  filter: brightness(.9);
+}
+:root:is([data-theme="obsidian"], [data-theme="pine"], [data-theme="walnut"]) .gsi-btn {
+  border-color: var(--line-interactive);
+  background: var(--card);
+  color: var(--text);
+}
+:root:is([data-theme="obsidian"], [data-theme="pine"], [data-theme="walnut"]) .gsi-btn:is(:hover, :active) {
+  background: var(--overlay);
+}
+
+.theme-entry { position: relative; }
+#btn-theme {
+  display: grid;
+  place-items: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  border-radius: 50%;
+}
+#btn-theme > span {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line-interactive);
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--card) 50%, var(--title) 50%);
+}
+#theme-pop {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  width: min(272px, calc(100vw - 24px));
+  padding: var(--space-3);
+  color: var(--text);
+  background: var(--overlay);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+}
+#theme-pop h2 { margin-bottom: var(--space-2); font-size: var(--text-body); }
+.theme-samples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.theme-sample {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--line-interactive);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  text-align: start;
+}
+.theme-sample[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.theme-sample:hover { background: var(--panel); }
+.theme-paper {
+  display: block;
+  position: relative;
+  height: 36px;
+  border: 1px solid var(--sample-rule);
+  border-radius: 3px;
+  background: var(--sample-paper);
+}
+.theme-paper::before {
+  content: "";
+  position: absolute;
+  width: 54%;
+  height: 2px;
+  top: 9px;
+  left: 9px;
+  background: var(--sample-ink);
+  box-shadow: 0 6px var(--sample-rule), 0 12px var(--sample-rule);
+}
+[data-theme-value="lumen"] { --sample-paper: #FFFEFB; --sample-ink: #2E654B; --sample-rule: #767185; }
+[data-theme-value="obsidian"] { --sample-paper: #161A22; --sample-ink: #8FD9B6; --sample-rule: #687285; }
+[data-theme-value="pine"] { --sample-paper: #172D24; --sample-ink: #EBC97C; --sample-rule: #6D8779; }
+[data-theme-value="walnut"] { --sample-paper: #271E17; --sample-ink: #92D4B4; --sample-rule: #857566; }
+:is(.theme-option, .theme-sample) small { display: block; color: var(--muted); font-size: var(--text-xs); }
+.theme-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.theme-option { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-1); cursor: pointer; }
+.theme-option input { margin-top: 4px; accent-color: var(--accent); }
+@media (max-width: 480px) {
+  #theme-pop { position: fixed; inset-inline: auto var(--space-2); top: auto; margin-top: var(--space-2); }
+}

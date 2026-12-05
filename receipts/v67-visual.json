@@ -1,0 +1,29 @@
+{
+  "task": "tasks/v67-visual.md",
+  "status": "done",
+  "files_changed": [
+    "public/index.html",
+    "public/core/theme.js",
+    "public/core/cosmos.js",
+    "public/core/flow-modes.js",
+    "public/styles/tokens.css",
+    "public/styles/themes.css",
+    "public/styles/app.css",
+    "public/styles/scene.css",
+    "public/styles/shelf.css",
+    "public/styles/homeart.css",
+    "public/styles/motion.css",
+    "public/styles/cosmos.css",
+    "public/styles/flowmodes.css",
+    "tests/themes.test.mjs",
+    "tests/flow-modes.test.mjs",
+    "tests/cosmos.test.mjs",
+    "receipts/v67-visual.json"
+  ],
+  "tests": {
+    "command": "NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": true,
+    "summary": "ℹ tests 215 | ℹ pass 215 | ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0"
+  },
+  "notes": "主题接线\n启动时调用 applyTheme(currentTheme())，由 currentTheme() 读取偏好（含 auto），根元素 data-theme 保存解析后的纸色。THEMES 各项提供 id、name、description。顶栏 #btn-theme 控制 #theme-pop 的 hidden 和 aria-expanded，四卡使用 data-theme-value 和 aria-pressed，form-settings 的 name=theme 五项同源同步。若做悬停预览，临时改根元素 data-theme，点击才调用 applyTheme() 持久化。\n\n复习接线\nindex.html 已有 #review[data-world=cosmos]、#review-cosmos 和四角 .rv-hud-tl/tr/bl/br，继续使用 #review-title、#review-stat、#btn-review-close、#review-stage。打开后 mountCosmos($('#review-cosmos'), { reduced: reduced() })，关闭时 destroy()，减少动效设置变更调用 setReduced()；其他临时挂起用 setPaused()。保留现有 .review-rotator > .sheet.flash 和 .review-back 双面、inert、焦点管理与评分逻辑。在 #review-stage 动态添加 .rv-card-shell 包住 rotator，在 shell 中并列按队列生成 .rv-peek-prev/.rv-peek-next（纯文字且 aria-hidden）。翻面改为 .is-flipped 并 pulse('flip')。写入评分成功后，0 分用 .rv-out-again 和 pulse('again')，其余用 .rv-out-good 和 pulse('good')，切下一张时 step()；入场短暂使用 .rv-card-enter，动画完成后移除。若沿用并行飞出克隆，可沿用现有 .review-flight 定位规则并用新 .rv-out-* 类替代旧飞出 WAAPI。\n\n复习旧样式清理\n删除 app.js 中 .review-rotator 的旧 .flip 切换和 480ms WAAPI 翻面，以及 showReviewCard 的旧 translateY 入场。若评分出场直接动画 shell，删除 flyReviewGrade 的 .review-flight 克隆及 setReviewOpen/reviewKey 中对应的旧节点清理。旧 data-world=umbra 与 .scene-night 静态结构已移除。\n\n阅读接线\n在 #flow-zoom 的缩放组后加入 .seg 三段按钮（连续、瀑布、翻书，aria-label 为阅读版式），持久化 marginalia.flowMode。对 #flow 调用 setFlowMode(flow, mode, { anchor, onPageChange })，anchor 传 flowReadingAnchor()?.block 或书页内第一个可见块。pageInfo 的 page 是从 1 开始的左页物理页码，pages 是物理总页数。渲染前 destroy()，待 #flow 可见后以当前模式重挂，缩放后调用 relayout()，进入原版 PDF 和换论文时清理旧控制器。翻书中的目录、搜索、引文与恢复进度可对当前 #flow 调 setFlowMode(flow, 'book', { anchor: target }) 原地定位并保留回调。瀑布流 section 用 display: contents，目录的观察和跳转要定位到其中的 .sec 或第一块。书页译文用页面外浮层，连续和瀑布沿用内联。布局移动原节点后重建 saved-words 和论文分析的原生 Range 注册，并按 onPageChange 更新目录、进度及聚光连线。\n\n标重点接线\n页边加入「概览／标重点」子标签。工具条用 .an-tools 容器放 .an-pill 和 .an-filter；页边卡 .an-card 内用 header 放类别与名称，再用两个 section 放「为什么这几种方法都用它」与可跳读的「文中出现位置」。正文 .hl-badge、侧栏 .an-card 与卡边标记用 data-hl-kind=metric|claim|source，同源使用 data-hl-tone=1–4，正文同源第 5、6 组复用 hl-s1、hl-s2 颜色但保留原编号。可给整卡加 .hl-dimmed，正文段落也可用该类降淡；同段有多类命中时可将非聚焦范围注册到 hl-dimmed，避免压暗同一段里的焦点引文。\n\n实现取舍与验收\n为避免 640px 主卡遮住铬环，将环保留水平居中，并从规范的 46vh 基准上移至卡片上缘后方。翻书未实现可选拖拽。Chrome 本地隔离样例验证了四套主题及插图/PDF 样式、auto 亮色、瀑布 1/2/3 列、单双页切换、页码、快速翻页、键盘、原段落节点和锚点、软件 WebGL2 实际像素，以及 150ms 减少动效。真实论文与完整 app.js 接线由 T3 联验。临时截图已清理。"
+}

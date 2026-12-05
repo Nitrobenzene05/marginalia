@@ -1,0 +1,66 @@
+{
+  "name": "marginalia",
+  "version": "0.6.7",
+  "private": true,
+  "type": "module",
+  "description": "帮研究者读英文论文、学英文单词的桌面应用",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/",
+    "app": "electron .",
+    "icon": "electron scripts/make-icon.mjs",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "katex": "^0.19.1",
+    "pdfjs-dist": "^4.10.38"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "main": "electron/main.mjs",
+  "productName": "Marginalia",
+  "build": {
+    "appId": "app.marginalia.reader",
+    "productName": "Marginalia",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**",
+      "server.mjs",
+      "google.mjs",
+      "scholar.mjs",
+      "public/**",
+      "build/icon.png",
+      "build/google-client.json",
+      "package.json",
+      "node_modules/pdfjs-dist/build/pdf.min.mjs",
+      "node_modules/pdfjs-dist/build/pdf.worker.min.mjs",
+      "node_modules/pdfjs-dist/package.json",
+      "!**/*.map"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Marginalia-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Marginalia 页边"
+    }
+  }
+}

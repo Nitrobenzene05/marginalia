@@ -1,0 +1,22 @@
+{
+  "task": "tasks/reflow-llm.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/reflow-assist.js",
+    "public/core/parse.js",
+    "public/core/pdf.js",
+    "public/app.js",
+    "public/index.html",
+    "public/styles/app.css",
+    "tests/parse.test.mjs",
+    "tests/private-papers.test.mjs",
+    "tests/reflow-assist.test.mjs",
+    "receipts/reflow-llm.json"
+  ],
+  "tests": {
+    "command": "node --check public/app.js && NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": true,
+    "summary": "用 PowerShell 设置 NODE_OPTIONS 后运行了等价命令。178 项通过，0 失败，0 跳过，包含 5 篇本地私人 PDF。另用内存存储和模拟 LLM 验证后台去重、持久化、切回原始结果、非法 JSON、40 秒超时、重试和关闭开关。"
+  },
+  "notes": "骨架示例（合成） b4|p|pg3|c2|9.5|b0|\"CV, 2–23% … as a pale yellow oil.\"。按字符数除以 3.5，veratridine-cpb.pdf 骨架约 1717 token，含系统提示约 2082。dental-bombyx.pdf 骨架约 1387 token，含系统提示约 1752。\nskeleton 给原始解析块生成稳定编号，压缩正常段落，保留首页、图注和可疑块上下文。buildPrompt 只请求 JSON 指令，parseOps 校验类型和可见 ID，applyOps 跳过无效指令，优先删除，链接跨图和跨页的段落，按位置归并表格碎片，并重建目录。所有正文从原始块取出。\ningest、upgradeParse 在后台调用 assistReflow。assistKey 用 PDF 哈希和两个版本号。同步保存原始 sections、原始元数据、校对后的标题等元数据和 paper.assist。renderFlow、renderToc、locateInPaper 和词卡定位使用当前显示版。点击撤销或图标切回原始解析，保留校对缓存，页面刷新后默认显示缓存的校对版。重新校对会显式发起新请求。网络、响应解析失败或 40 秒超时均回退到规则版，可从工具条重试。\nparse.js 扩展 excludeAffiliations、frontMatter、startsParagraph 和 parsePaper，PARSE_VERSION 升到 6。veratridine 的 Experimental 正文从 61 块降到 43 块。extractPages 按基线方向区分斜体与竖排，恢复 dental 的标题片段及结构式摘要标签。\n工具条沿用定稿的简短状态、细进度线和 200ms 淡入淡出。与 design-ui 的长任务通用样式相比，按定稿用 40 秒自动结束和重试，未添加取消按钮。llm.chat 自动统计供应商返回的用量。paper.assist.tokens 存每次估算值，避免并发请求的用量混入单篇记录。私人 PDF 只在本地验证，未使用真实模型请求或实机浏览器目视验收。"
+}

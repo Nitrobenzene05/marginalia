@@ -1,0 +1,23 @@
+{
+  "task": "tasks/ui-v6-theme.md",
+  "status": "done",
+  "files_changed": [
+    "README.md",
+    "public/index.html",
+    "public/app.js",
+    "public/core/motion.js",
+    "public/styles/tokens.css",
+    "public/styles/fonts.css",
+    "public/styles/scene.css",
+    "public/styles/app.css",
+    "public/styles/motion.css",
+    "tests/motion.test.mjs",
+    "receipts/ui-v6-theme.json"
+  ],
+  "tests": {
+    "command": "node --check public/app.js && node --check public/core/motion.js && NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": true,
+    "summary": "两项语法检查通过。151 项 Node 测试全部通过，含 3 项动效单测。隔离的 Chrome 冒烟验证离线字体、主题、账号弹层、导入和 Esc、确认值、实体联想和编号结果、快速导航、重排与实际渲染的单页 PDF、段落翻译展开与收起、收藏词、3D 翻卡与键盘打分、设置持久化、系统减动效、拖放提示、窄屏目录回位及横向溢出。使用临时资料库、合成 PDF 和模拟的论文检索接口。Windows 下语法检查也沿用 symlink 选项，以便 Node 直接读取沙箱内工作区。"
+  },
+  "notes": "§1–4 在 tokens.css、fonts.css、scene.css、app.css 和 index.html 落实 lumen 配色、字体与双 preload、两张星图和六片碎片、书库页头与导航、账号胶囊、编号列表、论文标题及纸面弹窗。README.md 记录三款字体的许可。\n§6 按钮的按下、悬停、回弹由 motion.css 实现，主按钮 ripple 由 bindChrome 委派；切换逻辑与点击反馈并行。\n§6 分段滑块由 slideIndicator 接入 switchImportTab、setView、paintSearch。导入面板与搜索模式行走 150/110ms 交叉淡换，重排/PDF 的纸面走 220/150ms。页边标签 switchTab 使用 160/100ms，导航 updateNav 和目录 observeSections 共用 FLIP 游标。\n§6 弹窗与抽屉由 openDialog/closeDialog 接管。原生 Esc cancel、确认 returnValue、导入和目录的 close 监听保留。导入进度框的 Esc 继续先取消任务，再随任务收尾关闭。窄屏目录 280/200ms 并错落显示。\n§6 气泡由 folderPopover、showSurface、suggestEntities、toggleAccount 接线，支持锚点进出场。toast 在 toast/rearrangeToasts 使用 220/150ms、磨砂胶囊和队列 FLIP。\n§6 书库、找论文、阅读由 showPage/swapPanels 交叉转场，主页与检索巨字用 revealTitle/splitChars。连续切换打断上一段，键盘、指针、滚轮和输入可跳过。继续阅读、推荐、检索结果、收藏词、评注使用 staggerIn。逐项时长最多 240ms，第 9 项起同批，末批微缩以把总时长控制在 420ms。\n§6 translatePara/runTranslation 对段落翻译做 240/180ms 折叠。收藏印章在 toggleSave 和 motion.css 强化为 200ms 朱砂印与水纹。词卡飞字路径保留，现有减动效判断同时读本地设置。\n§6 复习由 setReviewOpen、flipReview、grade/flyReviewGrade 落实 umbra 星空、480ms 双面旋转、220ms 打分反馈与 260ms 新卡浮起。拖放由 bindChrome/showSurface 接入 200/140ms 反馈。startIntro 描画星图并逐字呈现品牌和标题，1000ms 收尾，允许输入跳过。\n即时路径包括打字、输入法组字、滚动与缩放、拖选和点读墨痕、复习快捷键。打分沿用串行数据库写入，动画不延迟计分。visibilitychange 暂停背景。减少动效使用系统偏好或 marginalia.reduceMotion，将界面过渡压到 180ms 以内并静止背景。\n§5 留给下一单。维持继续阅读列表和 #dlg-shelf，从「管理书架」进入旧抽屉。案头、真书架、书脊、抽书开书、藏书签、文件夹层板重排和书架方向键属于 §5。阅读标题保持普通文本以保留原生选区。推荐编号按 §4 使用 Source Serif 4 斜体，检索编号用 Exo 2。品牌小字按定稿使用 Exo 2 的 300 字重，工作层小字使用 400 或以上。"
+}

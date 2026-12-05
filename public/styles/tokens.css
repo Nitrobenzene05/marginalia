@@ -1,0 +1,156 @@
+/* Marginalia · lumen palette and shared interface tokens. */
+:root {
+  color-scheme: light;
+
+  --font-serif: "Source Serif 4", "Yu Mincho", "YuMincho", "Times New Roman", serif;
+  --font-ui: "Kazesawa", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --font-display: "Exo 2", "Kazesawa", "Microsoft YaHei UI", sans-serif;
+  --font-title: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Songti SC", "Noto Serif SC", serif;
+  --font-mono: "Cascadia Code", "SF Mono", Consolas, Menlo, monospace;
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+
+  --text-caption: 11px;
+  --text-xs: 12px;
+  --text-body: 14px;
+  --text-reading: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+
+  --leading-title: 1.25;
+  --leading-ui: 1.55;
+  --leading-paper: 1.6;     /* Latin reading text at 18px */
+  --leading-reading: 1.7;   /* Chinese long text */
+  --tracking-caps: 0.06em;
+  --tracking-title: -0.01em;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --control-h: 32px;
+  --measure: 66ch;
+
+  --radius-paper: 2px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-pill: 999px;
+
+  --bg: #F5F3F8;
+  --sky-horizon: #FFF1E6;
+  --sky-mid: #D3E6F0;
+  --sky-top: #DDD7F1;
+  --panel: #FAF9FC;
+  --card: #FFFEFB;
+  --overlay: #FFFFFF;
+  --text: #24222D;
+  --muted: #5B5767;
+  --faint: #6E697A;
+  --title: #2E654B;
+  --accent: #2E654B;
+  --accent-hover: #24533D;
+  --accent-text: #FFFEFB;
+  --accent-weak: rgb(46 101 75 / .08);
+  --stamp: #A63429;
+  --glow: #FFE2A8;
+  --ok: #235E3A;
+  --warn: #8A5610;
+  --bad: #A63429;
+  --info: #25538A;
+  --line: rgb(36 34 45 / .10);
+  --line-2: rgb(36 34 45 / .18);
+  --line-interactive: #767185;
+  --selection-bg: rgb(255 226 168 / .6);
+  --wood-1: #E9DCC6;
+  --wood-2: #D8C4A3;
+  --wood-edge: #B89C74;
+  --paper-edge: #EDE5D4;
+  --topbar-glass: rgb(255 255 255 / .72);
+  --bookplate-bg: rgb(255 255 255 / .78);
+  --bookplate-line: rgb(255 255 255 / .95);
+  --star-ink: rgb(46 101 75 / .12);
+  --home-art-lavender: #5B4F8F;
+  --cabinet-bg: rgb(255 252 245 / .55);
+  --shard-light: rgb(255 255 255 / .5);
+  --shard-tint: rgb(255 255 255 / .1);
+  --shelf-rim: rgb(255 255 255 / .72);
+  --endpaper: #1C1E46;
+  --front-paper: #FAF7EF;
+  --hl-metric-bg: rgb(246 200 95 / .34);
+  --hl-metric-ink: #8F5E06;
+  --hl-claim-bg: rgb(79 168 123 / .22);
+  --hl-claim-ink: #1F6B48;
+  --hl-s1-bg: rgb(90 141 238 / .20);
+  --hl-s1-ink: #2657A8;
+  --hl-s2-bg: rgb(224 122 85 / .22);
+  --hl-s2-ink: #A84422;
+  --hl-s3-bg: rgb(155 108 224 / .20);
+  --hl-s3-ink: #643BA3;
+  --hl-s4-bg: rgb(45 166 184 / .20);
+  --hl-s4-ink: #146B78;
+  --control-glass: color-mix(in srgb, var(--card) 72%, transparent);
+  --screen-veil: color-mix(in srgb, var(--bg) 55%, transparent);
+  --drop-veil: color-mix(in srgb, var(--bg) 70%, transparent);
+  --drop-shelf-veil: color-mix(in srgb, var(--bg) 35%, transparent);
+  --toast-bg: color-mix(in srgb, var(--text) 92%, var(--card));
+  --toast-text: var(--card);
+  --toast-link: #F2D58A;
+  --motion-paper: color-mix(in srgb, var(--card) 88%, transparent);
+  --motion-sheen: color-mix(in srgb, var(--overlay) 24%, transparent);
+  --pdf-paper: #FFFFFF;
+  --figure-matte: #EAE6DF;
+  --spine-text: #F7FAF8;
+  --spine-grain: rgb(255 255 255 / .025);
+  --spine-grain-fine: rgb(255 255 255 / .018);
+  --spine-band: rgb(255 255 255 / .08);
+  --spine-highlight: rgb(255 255 255 / .14);
+  --spine-rim: rgb(255 255 255 / .13);
+  --figure-blend: multiply;
+  --focus-color: var(--accent);
+
+  --shadow-paper: 0 1px 2px rgb(36 34 45 / .06), 0 8px 24px rgb(36 34 45 / .05);
+  --shadow-overlay: 0 12px 32px rgb(36 34 45 / .14), 0 2px 8px rgb(36 34 45 / .08);
+
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 280ms;
+  --dur-exit-1: 100ms;
+  --dur-exit-2: 160ms;
+  --dur-exit-3: 220ms;
+  --ease-out: cubic-bezier(.05, .7, .1, 1);
+  --ease-in: cubic-bezier(.3, 0, .8, .15);
+  --ease-move: cubic-bezier(.2, 0, 0, 1);
+  --ease-stamp: cubic-bezier(.2, .9, .3, 1.15);
+  --sc-ease-reveal: cubic-bezier(.22,1,.36,1);
+  --sc-ease-snap: cubic-bezier(.08,.99,.33,1);
+  --sc-ease-scene: cubic-bezier(.785,.135,.15,.86);
+  --ease-out-expo: cubic-bezier(.16,1,.3,1);
+  --motion-shift: 12px;
+
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --toc-w: 264px;
+  --margin-w: 380px;
+  --topbar-h: 56px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-shift: 0px;
+    --dur-2: 150ms;
+    --dur-3: 150ms;
+  }
+}
+
+:root[data-reduce-motion] {
+  --motion-shift: 0px;
+  --dur-2: 150ms;
+  --dur-3: 150ms;
+}

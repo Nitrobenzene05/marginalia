@@ -1,0 +1,25 @@
+{
+  "task": "tasks/v5-review-fixes.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/parse.js",
+    "public/core/pdf.js",
+    "public/core/figures.js",
+    "public/core/store.js",
+    "public/core/sync.js",
+    "public/app.js",
+    "public/index.html",
+    "public/styles/app.css",
+    "tests/parse.test.mjs",
+    "tests/figures.test.mjs",
+    "tests/store-trial.test.mjs",
+    "tests/sync.test.mjs",
+    "receipts/v5-review-fixes.json"
+  ],
+  "tests": {
+    "command": "$env:NODE_OPTIONS = \"--preserve-symlinks --preserve-symlinks-main\"; node --check public/app.js; node --test tests/",
+    "passed": true,
+    "summary": "语法检查通过。全套 148 项通过，0 项失败，0 项跳过。新增 8 项测试，三篇私人 PDF 的原位回归均通过。"
+  },
+  "notes": "1. 收紧 REFERENCES，保留参考文献复合标题，并把 Cited Literature 加入 BODY_HEADING。补 Notes → Acknowledgments → References 顺序回归，断言前两段留在正文。\n2. 云端正式论文和访客库的正式论文可转正同 ID 的本地试读，保留本机 PDF 与已解析内容。墓碑保留本地试读。试读缓存的时间戳不会覆盖已有云端正文。补存储和同步回归。\n3. 检索和推荐的「打开阅读」使用强调色描边，「加入书架」保留 ghost。试读横幅显示时顶栏「导入论文」降为 ghost，退出或同步转正后恢复。\n4. 返回检索时先按保存的序号定位操作行，再把焦点还给该卡片的首个按钮，保留检索滚动位置与摘要展开状态。\n5. 用去除首尾空白和标点后的实际 DOM 范围去重点读，正文点开的收藏词卡也保存该范围。切换标签、打开复习或任一 dialog 时取消延时点读，回调再检查弹层状态，延时 260ms。\n6. findGutter 同时约束整页跨缝行比例，重排回退时检查通栏正文体量。补单栏正文夹六行双列表格的行序回归。\n7. 单位信息排除使用最近的合格横线，无横线时限制在同侧栏并收窄片段间距，首页上部保护作者行。补右栏邮箱参考文献旁左栏正文，以及近线和作者行回归。\n8. 将冒号引导句、含小写字母的词、贴左的编号标题和全大写短标题纳入图像边界判定，补矢量图裁切边界回归。\n9. 译文字号随重排倍率变化，宽度受 --measure 约束。标题、作者和正文共用居中的阅读轴线。两种视图共用半角 +，横幅与缩放条之间只留单线。\n10. 更新词卡空态、设置小字和试读转正提示。保护普通字体中带重音的大写单词并清理残留 U+0002。试读进度按存储返回的记录决定是否调度同步。\n按指定命令完成自动化验收。界面样式与交互做了源码核对，未做 Electron 手动验收。"
+}

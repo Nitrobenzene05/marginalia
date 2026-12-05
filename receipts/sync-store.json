@@ -1,0 +1,16 @@
+{
+  "task": "tasks/sync-store.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/store.js",
+    "public/core/sync.js",
+    "tests/sync.test.mjs",
+    "receipts/sync-store.json"
+  ],
+  "tests": {
+    "command": "node --test tests/\nnode --input-type=module --check < public/core/store.js",
+    "passed": true,
+    "summary": "69 项通过（现有 58 项，新增 11 项）。当前 Windows 沙箱中测试进程使用 NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main，避免 Node 对工作区父目录执行 realpath 时被拒。store.js 语法检查按验收命令通过。"
+  },
+  "notes": "useDatabase(name) 切换活动库，关闭旧连接，已开始的事务可收尾。currentDatabase() 返回活动库名，默认 marginalia。库版本仍为 1，沿用 papers 和 vocab。\n\nsavePaper(paper) 全量保存并刷新 updatedAt。getPaper(id) 对缺失记录和墓碑返回 undefined。listPapers() 按原顺序规则返回去掉 PDF 的书架摘要，排除墓碑。deletePaper(id) 写仅含 id、deletedAt、updatedAt 的墓碑。touchPaper(id, fields) 只更新有效的 openedAt、progress 和 updatedAt，进度限制在 0 到 1，缺失或已删除的论文直接跳过。\n\nsaveWord(entry) 保持原有小写词键和活记录的 SRS、createdAt，遇到墓碑按新词保存，并刷新 updatedAt。updateWord(entry) 使用小写词键整条覆盖，刷新 updatedAt，传入删除前的记录即可撤销。getWord(word) 对缺失记录和墓碑返回 undefined。listWords() 保持创建时间倒序并排除墓碑。deleteWord(word) 写仅含小写词键、deletedAt、updatedAt 的墓碑。importVocab(list) 沿用 saveWord 的合并、恢复和时间戳规则，整个导入使用一个事务。exportAll() 仍返回 { papers, vocab }，两组都排除墓碑，论文摘要省略 PDF。\n\nexportSyncState() 返回 { papers, words }，保留墓碑及词条完整 SRS，论文仅导出约定的元数据和 hasPdf。旧记录的 sourceUrl、createdAt 分别可用于填充 source、addedAt。applySyncState(state) 保留传入时间戳，墓碑和词条整条覆盖，活论文只合并元数据并保留完整本地正文及 PDF，缺失或从墓碑复活的论文标记 stub。savePaperFromSync(paper) 保留传入 updatedAt 和原有本地 PDF，写入正文并去掉 stub。mergeFromDatabase(name) 以另一库的完整记录（含 PDF 和墓碑）参与后写者胜，时间相等保留目标库记录，返回实际写入条数，源库保留。执行期间若切换活动库，会在目标写入前中止。\n\nsyncNow 进度阶段为 merge 和 papers。pulled 统计应用的记录，pushed 统计向云端新增或更新的记录，删除过期墓碑不计入 pushed。正文下载补全缺失或 stub 记录，遇到落后于书架索引的正文时保留较新的书架元数据。上传正文省略 PDF。主控接线时安排同步与账号切库串行，避免一次同步的多个 store 调用落在不同账号。测试使用内存假 store 和假 API，实际浏览器 IndexedDB 与 Google Drive 账号联调随界面接线验收。"
+}

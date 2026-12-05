@@ -1,0 +1,22 @@
+{
+  "task": "tasks/reader-ui-v5.md",
+  "status": "done",
+  "files_changed": [
+    "public/app.js",
+    "public/core/store.js",
+    "public/core/sync.js",
+    "public/core/word-boundary.js",
+    "public/index.html",
+    "public/styles/app.css",
+    "tests/store-trial.test.mjs",
+    "tests/sync.test.mjs",
+    "tests/word-boundary.test.mjs",
+    "receipts/reader-ui-v5.json"
+  ],
+  "tests": {
+    "command": "node --check public/app.js && NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": true,
+    "summary": "Node 语法检查通过，全量 139/139 通过。Windows 沙箱下语法检查也继承相同的 NODE_OPTIONS，避免 Node 沿路径解析受限的上级目录。Chromium 使用真实 PDF、真实 IndexedDB 和本地模拟接口，验过重排字号、图宽、段内锚点、滚轮、快捷键及 PDF 倍率独立；两视图点读、长按、双击原生选词、开关与收藏词回看；检索结果滚动与展开态恢复、试读重开复用、推荐返回书桌、八篇上限和文件夹入架。"
+  },
+  "notes": "缩放相关函数：setView、createZoomBar、updateZoomBar、stepReadingZoom、flowReadingAnchor、setReadingZoom、onReadingZoomShortcut、renderPdfView、layoutPdfView、renderToc。重排正文和原版 PDF 各自存倍率，重排在同一段内按可见比例恢复位置并清掉旧墨迹。\n点读相关函数：bindChrome、onSelection、lookupRange、onReaderMouseDown、onReaderMouseUp、clickedWordRange、savedEntryAt、onReaderClick、contextOf、locateInPaper、findSentence、findSectionOf、openSettings、saveSettingsFromForm、wordBoundsAt。左键按下至释放不超过 500ms、位移不超过 4px、释放时无选区，且 caret 对应英文词字符框距离不超过 4px 时才触发。等待 500ms 判定单击，双击及三击、拖选仍走原生划词，按钮、链接、图片、图注工具、译文、中文、纯数字和空白跳过。收藏词即使关闭点读也保留回看。首次有效点读提示一次。\n试读相关函数：ingest、openPaper、renderTrialBanner、pruneTrials、stopPaperWork、resetReader、restorePendingProgress、upgradeParse、persistPaperSoon、runAnalysis、openSearch、paintSearch、searchResults、shelfPaperFor、paperForWork、workCard、workActions、addWorkToShelf。检索与推荐共用下载、解析与本地缓存。记录以 trial: true 打开，正常记录进度和收藏词来源，保留最近打开的 8 篇。超额试读硬删除，留下独立收藏词。加入书架原地更新 trial: false 和文件夹并排队同步。返回检索恢复原结果、摘要展开和滚动，推荐返回书桌。\n持久化及同步相关函数：savePaper、listPapers、deletePaper、promoteTrialPaper、exportAll、exportSyncState、applySyncState、savePaperFromSync、mergeFromDatabase、syncNow。默认列表排除试读，书架、继续阅读、计数和推荐去重沿用该列表。同步索引与正文都保护本地试读，即使云端已有相同论文 ID。缓存延迟写入保留入架状态且不会恢复已删除的记录。Drive 和 OpenAlex 验证使用模拟服务。"
+}
