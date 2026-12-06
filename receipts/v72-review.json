@@ -1,0 +1,19 @@
+{
+  "task": "tasks/v72-review.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/cosmos.js",
+    "public/styles/cosmos.css",
+    "public/app.js",
+    "public/index.html",
+    "public/i18n/ja.js",
+    "tests/cosmos.test.mjs",
+    "receipts/v72-review.json"
+  ],
+  "tests": {
+    "command": "NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": false,
+    "summary": "按派活单原命令等价运行，256/266 通过。Windows 上 Node 26 的 navigator.language 默认 ja-JP，analysis、bookshelf、llm 共 10 条用例依赖中文默认值。保留 NODE_OPTIONS 并加 node --no-experimental-global-navigator --test tests/ 后，266/266 通过。cosmos 和 i18n 定向测试 13/13 通过，其中 i18n 7/7。指定文件 git diff --check 通过。"
+  },
+  "notes": "app.js 修改 setReviewOpen、showReviewCard、focusReviewAction、renderReview、reviewFace、reviewBack、ensureReviewTranslation、flipReview、grade、reviewKey，新增 reviewFades、reviewDelay、reviewContext、updateReviewMask、reviewGrades、saveReviewWord。多语言释义沿用原生成、缓存、重试与无 API Key 提示流程，同一词的评分/译文持久化串行合并，沿用 SRS 计算与忘了后本轮追加。\n复习 DOM 与 cosmos.css 去除 .review-rotator、.review-back、.is-flipped、.rv-settled、.rv-peek-prev、.rv-peek-next、.rv-card-shell、.rv-card-enter、.rv-out-again、.rv-out-good、.flash 及旧 .cosmos-field、.cosmos-ring-slot、.cosmos-ring-gl、.cosmos-wave。app.css 在派活单允许范围之外，文件里旧选择器仍在，复习 DOM 已无匹配。\n降级在 cosmos.js 的 openContext、tick / degrade 和上下文事件中。Tier 2 默认 WebGL2、DPR ≤ 1.5、请求默认 MSAA；15 个连续帧间隔 >28.5ms 或低核软件渲染器进入 Tier 1，DPR 1、关闭 MSAA/流雾/微尘、评分粒子 ≤10；处于 Tier 1 再连续 15 慢帧、WebGL2 初始化失败或丢失上下文 2 秒内未恢复，进入 Tier 0，显示三面 SVG 和 CSS 光锥。onVisibility 满 15 秒释放上下文，destroy 退出即释放，blur 停止 rAF 保留画布。Tier 1 空闲 3 次绘制，评分粒子触发时临时第 4 次。\n规范数值的取舍：按 §1 的正面和揭示坐标做终点，采用 340ms transform，未采用 §5 中与该坐标冲突的固定 -162/-136px 上移量；800p 揭示音标上移额外 2px、原句中心下移 3px、行高 1.4，给双行原句和 24px 显隐键留出空间。光室复位在评分后 180ms 开始，沿统一 setRevealed 契约用 380ms，下一词 240ms 起出现。四节点采用 §5 明列的 180/215/250/285ms 错落延迟和单项 180ms，末项 465ms 完成。倒角网格为 386 顶点、768 三角形。未实测真机显存、UHD 620 GPU 耗时或 INP。\n真实 Chromium 无头浏览器在独立临时配置、回环服务器和 SwiftShader 下加载实际 app，使用 IndexedDB 样本。两个尺寸分别断言正面与揭示态的 DOM 边界、评分可见及 WebGL 已成功初始化。长释义面板底缘到评分栏间距分别为 62px 和 40px，评分栏底缘到右下 HUD 间距分别为 58px 和 37px。另验证句中词和显隐按钮、Space 后立即按 1–4、评分写入 IndexedDB、Esc、blur 停止 rAF 保留画布、系统减弱动效下零 rAF、禁用 WebGL2 后显示 SVG 并完成最后一词评分。深隐藏释放与上下文恢复在单元测试中用模拟时钟验证。\n临时截图目录 C:/Users/zhang/AppData/Local/Temp/marginalia-v72-2cM6WG，含 1920x1080-front.png、1920x1080-revealed.png、1280x800-front.png、1280x800-revealed.png、1280x800-tier0.png。"
+}

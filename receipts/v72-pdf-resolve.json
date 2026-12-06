@@ -1,0 +1,27 @@
+{
+  "task": "tasks/v72-pdf-resolve.md",
+  "status": "partial",
+  "files_changed": [
+    "package.json",
+    "package-lock.json",
+    "pdf-resolve.mjs",
+    "scholar.mjs",
+    "server.mjs",
+    "public/core/pdf-resolve.js",
+    "public/core/scholar.js",
+    "public/app.js",
+    "public/index.html",
+    "public/i18n/ja.js",
+    "tests/i18n-keys.mjs",
+    "tests/pdf-resolve.test.mjs",
+    "tests/scholar.test.mjs",
+    "tests/server.test.mjs",
+    "receipts/v72-pdf-resolve.json"
+  ],
+  "tests": {
+    "command": "NODE_OPTIONS=\"--preserve-symlinks --preserve-symlinks-main\" node --test tests/",
+    "passed": false,
+    "summary": "当前工作区 250/263 通过。Git HEAD 复现 10 项依赖中文默认语言的失败（analysis、bookshelf、llm，当前 Windows 的 Node 默认语言为 ja-JP）。追加 --no-experimental-global-navigator 后通过 260/263，剩余 3 项来自并行修改的 cosmos.js 与其测试 mock（win.clearTimeout 缺失）。PDF 解析、服务端、scholar、i18n 定向测试 39/39 通过。本单涉及的 11 个 JS 文件通过 node --check，git diff --check 通过。"
+  },
+  "notes": "三篇真实 DOI 通过本机 /api/resolve-pdf 和 /api/fetch 试跑。10.48550/arXiv.1706.03762 经 arXiv DOI 映射及独立的标题精确匹配分别命中，两次下载均为 2,215,244 字节，文件头为 %PDF-。10.1371/journal.pone.0000001 由 OpenAlex 命中 PLOS 直链，另外独立试验传入直链和只传落地页，两路也成功，三次均为 816,502 字节的 PDF。\nPMC 样本 10.1186/s12915-024-02085-8（PMC11657662）最终返回 404。OpenAlex 返回记录，出版社链接返回非 PDF，bioRxiv 链接返回 403，PMC 的 PDF 链接在重试中返回 403 或非 PDF。Semantic Scholar 返回元数据，未产出可下载的 PDF。Europe PMC 的 ?pdf=render 返回 403，PMC 原站落地页在重试中返回 403 或无可用候选的 HTML。Semantic Scholar 429 跳过和 Europe PMC 命中分支有 fetch 模拟覆盖。Unpaywall 未配置真实联系邮箱，因此实测跳过，已用模拟请求覆盖配置后发送与不泄露到 tried。真实 LLM 未调用，JSON 选中、-1、仅发送 href/text 和复验均有模拟覆盖。\n普通 JSON 请求按契约用 404 返回 tried/candidates。客户端为实时阶段进度显式请求 NDJSON，使用终止记录承载 200/404；响应头附带短期会话标记，用于在验证与下载之间延续 Cookie。使用 tough-cookie 处理同站 cookie，并拒绝公共后缀作用域。落地页扫描前 2 MiB，返回最多 60 条候选。Europe PMC 在上游未提供 PMCID 时增加了按 DOI 精确查找 PMCID 的请求，仍位于同一来源阶段。\napp.js 在列出的函数和模块导入之外，仅调整 workActions 的启用条件和试读进度显示，否则缺少直链的搜索卡片无法进入 addWorkToShelf。设置仍沿用既有 OpenAlex 字段组和控件样式。试读沿用原有场景取消交互，安装包和桌面界面未手动验收。"
+}

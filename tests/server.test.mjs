@@ -56,6 +56,8 @@ before(async () => {
   await Promise.all([mkdir(publicDir), mkdir(vendorDir, { recursive: true })]);
   await Promise.all([
     copyFile(new URL('../server.mjs', import.meta.url), path.join(fixture, 'server.mjs')),
+    writeFile(path.join(fixture, 'pdf-resolve.mjs'),
+      'export { createPdfService } from ' + JSON.stringify(new URL('../pdf-resolve.mjs', import.meta.url).href) + ';\n'),
     copyFile(new URL('../google.mjs', import.meta.url), path.join(fixture, 'google.mjs')),
     copyFile(new URL('../folder-sync.mjs', import.meta.url), path.join(fixture, 'folder-sync.mjs')),
     writeFile(path.join(fixture, 'package.json'), secretFile),
@@ -103,7 +105,10 @@ before(async () => {
 
   const { createServer } = await import(pathToFileURL(path.join(fixture, 'server.mjs')).href);
   process.env.MARGINALIA_DATA = path.join(fixture, 'data');
-  server = createServer();
+  server = createServer({
+    pdfFetch: (url, init) => globalThis.fetch(url, init),
+    pdfLookup: async () => [{ address: '8.8.8.8', family: 4 }],
+  });
   assert.equal(server.listening, false);
   base = await listen(server);
 });
@@ -211,6 +216,40 @@ test('uses the DeepSeek endpoint when the chat base is omitted', async t => {
   assert.deepEqual(requested, ['https://api.deepseek.com/chat/completions']);
 });
 
+test('lists models through the proxy and lets only local servers skip the key', async t => {
+  const requested = [];
+  mockRemote = (url, init) => {
+    requested.push([url.href, init.headers.Authorization, init.headers['x-api-key']]);
+    const body = url.hostname === 'generativelanguage.googleapis.com'
+      ? { data: [{ id: 'models/gemini-b' }, { id: 'models/gemini-a' }] }
+      : { data: [{ id: 'm-2' }, { id: 'm-1' }, { id: 'm-1' }] };
+    return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+  };
+  t.after(() => { mockRemote = undefined; });
+  const models = headers => localFetch(base + '/api/models', { method: 'POST', headers });
+
+  let response = await models({ 'x-llm-key': fakeKey, 'x-llm-base': 'https://api.example.com/v1/' });
+  assert.deepEqual(await response.json(), { models: ['m-1', 'm-2'] });
+  response = await models({ 'x-llm-key': fakeKey, 'x-llm-base': 'https://generativelanguage.googleapis.com/v1beta/openai' });
+  assert.deepEqual(await response.json(), { models: ['gemini-a', 'gemini-b'] });
+  response = await models({ 'x-llm-key': fakeKey, 'x-llm-base': 'https://api.anthropic.com/v1' });
+  assert.equal(response.status, 200);
+  await response.json();
+  assert.deepEqual(requested, [
+    ['https://api.example.com/v1/models', 'Bearer ' + fakeKey, undefined],
+    ['https://generativelanguage.googleapis.com/v1beta/openai/models', 'Bearer ' + fakeKey, undefined],
+    ['https://api.anthropic.com/v1/models', 'Bearer ' + fakeKey, fakeKey],
+  ]);
+
+  await assertApiError(await models({ 'x-llm-base': 'https://api.example.com/v1' }), 401);
+  // The fixture upstream listens on 127.0.0.1, standing in for Ollama / LM Studio.
+  upstreamRequests = [];
+  response = await chat({ headers: { 'x-llm-base': upstreamBase + '/v1' }, body: '{"model":"local"}' });
+  assert.equal(response.status, 200);
+  await response.json();
+  assert.equal(upstreamRequests.at(-1).url, '/v1/chat/completions');
+});
+
 test('preserves the upstream error status and response body', async () => {
   const headers = { 'x-llm-key': fakeKey, 'x-llm-base': upstreamBase };
   const response = await chat({ headers, body: '{"model":"upstream-error"}' });
@@ -277,6 +316,7 @@ test('rewrites arXiv PDF links and follows HTTPS redirects', async t => {
 
 test('rejects invalid PDFs, HTTP redirects, and oversized PDF responses', async t => {
   const oneMiB = new Uint8Array(1024 * 1024);
+  oneMiB.set(Buffer.from('%PDF-'));
   mockRemote = url => {
     switch (url.pathname) {
       case '/html':
@@ -301,7 +341,7 @@ test('rejects invalid PDFs, HTTP redirects, and oversized PDF responses', async 
   };
   t.after(() => { mockRemote = undefined; });
 
-  for (const [pathname, status] of [['/html', 415], ['/downgrade', 400], ['/declared-size', 413], ['/actual-size', 413]]) {
+  for (const [pathname, status] of [['/html', 422], ['/downgrade', 400], ['/declared-size', 413], ['/actual-size', 413]]) {
     await assertApiError(await localFetch(base + '/api/fetch?url=https://example.test' + pathname), status);
   }
 });

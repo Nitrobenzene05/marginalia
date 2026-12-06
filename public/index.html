@@ -230,11 +230,17 @@
     <form method="dialog" id="form-settings">
       <div class="dlg-head"><h2>API 设置</h2><button type="button" class="btn icon" data-close aria-label="关闭">×</button></div>
       <p class="note">API Key 经本机服务转发给目标接口，不写入日志。未登录 Google 或取消下方「随 Google 账号同步」时，只保存在这台电脑；勾选同步后，会存入你自己 Google Drive 的应用数据区。</p>
-      <div class="field"><span class="label">预设</span><div class="chips" id="presets"></div></div>
-      <label class="field"><span class="label">接口地址（Base URL）</span><input class="input mono" name="base" placeholder="https://api.deepseek.com" required></label>
+      <label class="field"><span class="label">服务商</span><select class="input" name="provider" id="provider-select"></select>
+        <small class="help" id="provider-help"></small></label>
+      <label class="field"><span class="label">接口地址（Base URL）</span><input class="input mono" name="base" placeholder="https://api.example.com/v1" required>
+        <small class="help" id="base-help">选好服务商会自动填入；自定义时填写以 /v1 之类结尾、不含 /chat/completions 的地址。</small></label>
       <label class="field"><span class="label">API Key</span>
-        <span class="input-row"><input class="input mono" name="key" type="password" placeholder="sk-..." autocomplete="off"><button type="button" class="btn ghost" id="btn-reveal">显示</button></span></label>
-      <label class="field"><span class="label">模型名称</span><input class="input mono" name="model" placeholder="deepseek-flash" required></label>
+        <span class="input-row"><input class="input mono" name="key" type="password" placeholder="sk-..." autocomplete="off"><button type="button" class="btn ghost" id="btn-reveal">显示</button></span>
+        <small class="help"><a id="key-link" href="#" target="_blank" rel="noopener noreferrer" hidden>到服务商后台获取 API Key</a></small></label>
+      <label class="field"><span class="label">模型名称</span>
+        <span class="input-row"><input class="input mono" name="model" list="model-options" placeholder="model-name" required autocomplete="off"><button type="button" class="btn ghost" id="btn-models">获取模型列表</button></span>
+        <datalist id="model-options"></datalist>
+        <small class="help" id="model-help" role="status"></small></label>
       <p class="note usage-line" id="usage-line" role="status"></p>
       <label class="check"><input type="checkbox" name="syncKey" checked> <span>随 Google 账号同步 API Key<small>登录 Google 后，接口地址、模型和 API Key 会存进你自己 Drive 里只有 Marginalia 能读的隐藏区域，换电脑登录即可直接使用。取消勾选则 Key 只留在这台电脑。</small></span></label>
       <label class="check"><input type="checkbox" name="reflowAssist" checked> <span>LLM 排版校对<small>导入或首次打开未校对的论文时自动校对一次（约 2–6 千 token），仅发送抽取的短片段。</small></span></label>
@@ -284,6 +290,11 @@
           <span class="input-row"><input class="input mono" name="oaKey" type="password" placeholder="选填，免费额度用完时用于恢复完整检索" autocomplete="off"><button type="button" class="btn ghost" id="btn-reveal-oa">显示</button></span>
           <small class="help">不填也可使用每日免费额度；额度用完时会自动降级为 arXiv。密钥仅保存在本机。可在 openalex.org 免费注册获取。</small></label>
         <button type="button" class="btn link" id="btn-clear-oa" hidden>清除密钥</button>
+        <label class="field"><span class="label">Unpaywall 联系邮箱（可选）</span>
+          <input class="input" name="unpaywallEmail" type="email" autocomplete="off" maxlength="254" aria-describedby="unpaywall-help">
+          <small class="help" id="unpaywall-help">查找开放获取 PDF 时发送给 Unpaywall。留空会跳过该来源。</small></label>
+        <label class="check"><input type="checkbox" name="llmPdfAssist" checked>
+          <span>找不到 PDF 时用 LLM 从网页挑选链接（会消耗少量 token）</span></label>
       </fieldset>
       <p class="form-msg" id="settings-msg" role="status"></p>
       <div class="dlg-foot">
@@ -359,10 +370,10 @@
   <div id="review" class="review" role="dialog" aria-modal="true" aria-labelledby="review-title" hidden inert data-world="cosmos">
     <div id="review-cosmos" aria-hidden="true"></div>
     <div class="review-top">
-      <div class="rv-hud-tl"><span>ORBITAL REVIEW</span><h2 id="review-title">复习</h2></div>
+      <div class="rv-hud-tl"><span>LIGHT CHAMBER</span><h2 id="review-title">复习</h2></div>
       <div class="rv-hud-tr"><button class="btn ghost" id="btn-review-close" title="Esc" aria-keyshortcuts="Escape">返回</button></div>
       <div class="rv-hud-bl"><p class="review-stat" id="review-stat"></p></div>
-      <div class="rv-hud-br">Space 翻面 · 1–4 打分 · Esc 退出</div>
+      <div class="rv-hud-br">Space 揭示 · 1–4 评分 · Esc 返回</div>
     </div>
     <div class="review-stage" id="review-stage"></div>
   </div>

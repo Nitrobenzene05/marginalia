@@ -4,14 +4,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL, URL, URLSearchParams } from 'node:url';
 import { createGoogleHandler } from './google.mjs';
 import { createFolderSyncHandler } from './folder-sync.mjs';
+import { createPdfService } from './pdf-resolve.mjs';
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const publicRoot = path.join(projectRoot, 'public');
 const pdfjsRoot = path.join(projectRoot, 'node_modules', 'pdfjs-dist', 'build');
 const vendorPrefix = '/vendor/pdfjs/';
-const pdfLimit = 60 * 1024 * 1024;
-const pdfSignature = Buffer.from('%PDF');
-const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 export const arxivId = /^(?:\d{2}(?:0[1-9]|1[0-2])\.\d{4,5}|[a-z][a-z0-9-]*(?:\.[A-Z]{2})?\/\d{2}(?:0[1-9]|1[0-2])\d{3})(?:v[1-9]\d*)?$/;
 const contentTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -92,10 +90,12 @@ async function serveStatic(request, response, pathname) {
   });
 }
 
-async function forwardChat(request, response, signal) {
-  const key = request.headers['x-llm-key']?.trim();
-  if (!key) return sendError(response, 401, '缺少 API Key');
+// Local model servers (Ollama, LM Studio) usually take no key; every other endpoint needs one.
+const isLocalHost = host => /^(?:localhost|127\.0\.0\.1|\[::1\])$/i.test(host);
 
+/** Validate the x-llm-base / x-llm-key headers; returns { endpoint, key }, or sends the error and returns null. */
+function llmTarget(request, response, suffix) {
+  const key = request.headers['x-llm-key']?.trim() || '';
   let endpoint;
   try {
     endpoint = new URL(request.headers['x-llm-base'] ?? 'https://api.deepseek.com');
@@ -103,9 +103,50 @@ async function forwardChat(request, response, signal) {
       throw new Error();
     }
   } catch {
-    return sendError(response, 400, 'LLM 接口地址格式不正确，请填写完整的 HTTP 或 HTTPS 地址');
+    sendError(response, 400, 'LLM 接口地址格式不正确，请填写完整的 HTTP 或 HTTPS 地址');
+    return null;
   }
-  endpoint.pathname = endpoint.pathname.replace(/\/+$/, '') + '/chat/completions';
+  if (!key && !isLocalHost(endpoint.hostname)) {
+    sendError(response, 401, '缺少 API Key');
+    return null;
+  }
+  endpoint.pathname = endpoint.pathname.replace(/\/+$/, '') + suffix;
+  return { endpoint, key };
+}
+
+function llmHeaders(endpoint, key) {
+  const headers = {};
+  if (key) headers.Authorization = 'Bearer ' + key;
+  // Anthropic's model list wants its own key header; its OpenAI-compatible chat endpoint takes the Bearer form.
+  if (key && endpoint.hostname === 'api.anthropic.com') {
+    headers['x-api-key'] = key;
+    headers['anthropic-version'] = '2023-06-01';
+  }
+  return headers;
+}
+
+/** List the models an OpenAI-compatible endpoint offers (GET {base}/models), reduced to sorted ids. */
+async function listModels(request, response, signal) {
+  const target = llmTarget(request, response, '/models');
+  if (!target) return;
+  const upstream = await fetch(target.endpoint, {
+    headers: llmHeaders(target.endpoint, target.key),
+    redirect: 'manual',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  });
+  if (!upstream.ok) return sendError(response, upstream.status, '模型列表请求失败（HTTP ' + upstream.status + '）');
+  let data;
+  try { data = await upstream.json(); } catch { return sendError(response, 502, '接口返回的模型列表无法读取'); }
+  const list = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
+  const ids = [...new Set(list.map(m => String(m?.id ?? m?.name ?? m ?? '').replace(/^models\//, '')).filter(Boolean))].sort();
+  response.setHeader('Content-Type', 'application/json; charset=utf-8');
+  response.writeHead(200).end(JSON.stringify({ models: ids.slice(0, 500) }));
+}
+
+async function forwardChat(request, response, signal) {
+  const target = llmTarget(request, response, '/chat/completions');
+  if (!target) return;
+  const { endpoint, key } = target;
 
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
@@ -118,7 +159,7 @@ async function forwardChat(request, response, signal) {
 
   const upstream = await fetch(endpoint, {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    headers: { ...llmHeaders(endpoint, key), 'Content-Type': 'application/json' },
     body,
     redirect: 'manual',
     signal,
@@ -137,67 +178,18 @@ async function forwardChat(request, response, signal) {
   response.end();
 }
 
-function httpsUrl(value, base) {
+async function fetchPdf(response, url, signal, pdfService, token) {
   try {
-    const url = new URL(value, base);
-    if (url.protocol === 'https:' && !url.username && !url.password) return url;
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-async function fetchPdf(response, url, signal) {
-  let target = httpsUrl(url);
-  if (!target) return sendError(response, 400, '请输入以 https:// 开头的 PDF 链接');
-
-  if (target.hostname === 'arxiv.org' && target.pathname.startsWith('/abs/')) {
-    target.pathname = '/pdf/' + target.pathname.slice('/abs/'.length);
-  }
-
-  let upstream;
-  for (let redirects = 0; ; redirects++) {
-    upstream = await fetch(target, { redirect: 'manual', signal });
-    if (!redirectStatuses.has(upstream.status)) break;
-
-    await upstream.body?.cancel();
-    const location = upstream.headers.get('location');
-    if (!location || redirects === 20) {
-      return sendError(response, 502, 'PDF 链接无法完成跳转，请换成 PDF 直链');
-    }
-    target = httpsUrl(location, target);
-    if (!target) {
-      return sendError(response, 400, 'PDF 链接跳转到了不支持的地址，请换成 HTTPS 直链');
-    }
-  }
-
-  if (!upstream.ok) {
-    await upstream.body?.cancel();
+    const pdf = await pdfService.download(url, signal, token);
+    response.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length });
+    response.end(pdf);
+  } catch (error) {
+    if (response.destroyed) return;
+    if (error.status === 400) return sendError(response, 400, '请输入可公开访问的 HTTPS PDF 链接');
+    if (error.status === 413) return sendError(response, 413, 'PDF 超过 60 MB，请换成较小的文件');
+    if (error.status === 422) return sendError(response, 422, '这个地址返回的是网页，不是 PDF');
     return sendError(response, 502, '无法从该地址下载 PDF，请检查链接或换成 PDF 直链');
   }
-
-  const tooLarge = () => sendError(response, 413, 'PDF 超过 60 MB，请换成较小的文件');
-  if (Number(upstream.headers.get('content-length')) > pdfLimit) {
-    await upstream.body?.cancel();
-    return tooLarge();
-  }
-
-  const chunks = [];
-  let size = 0;
-  if (upstream.body) {
-    for await (const chunk of upstream.body) {
-      size += chunk.byteLength;
-      if (size > pdfLimit) return tooLarge();
-      chunks.push(chunk);
-    }
-  }
-  const pdf = Buffer.concat(chunks, size);
-  const contentType = upstream.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().includes('pdf') && !pdf.subarray(0, pdfSignature.length).equals(pdfSignature)) {
-    return sendError(response, 415, '链接不是 PDF，请换成 PDF 直链或 arXiv 编号');
-  }
-  response.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length });
-  response.end(pdf);
 }
 
 const xmlEntities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -222,20 +214,20 @@ export function xmlAttribute(tag, name) {
   return decodeXml(value);
 }
 
-async function fetchArxiv(response, id, signal) {
+async function fetchArxiv(response, id, signal, pdfService) {
   if (!id || !arxivId.test(id)) {
     return sendError(response, 400, 'arXiv 编号格式不正确，请输入 2401.12345 或 hep-th/9901001 这样的编号');
   }
 
   const query = new URL('https://export.arxiv.org/api/query');
   query.searchParams.set('id_list', id);
-  const upstream = await fetch(query, { signal });
-  if (!upstream.ok) {
-    await upstream.body?.cancel();
-    return sendError(response, 502, 'arXiv 暂时无法返回论文资料，请稍后重试');
+  let xml;
+  try {
+    xml = await pdfService.arxivMetadata(query, signal);
+  } catch {
+    if (!response.destroyed) return sendError(response, 502, 'arXiv 暂时无法返回论文资料，请稍后重试');
+    return;
   }
-
-  const xml = await upstream.text();
   const entry = xml.match(/<entry\b[^>]*>([\s\S]*?)<\/entry\s*>/)?.[1];
   const entryId = entry && xmlText(entry, 'id').match(/^https?:\/\/(?:[^/]+\.)?arxiv\.org\/abs\/(.+)$/)?.[1];
   if (!entryId || !arxivId.test(entryId)) {
@@ -266,13 +258,18 @@ async function fetchArxiv(response, id, signal) {
 
 const apiRoutes = new Map([
   ['/api/chat', { method: 'POST', handle: forwardChat }],
-  ['/api/fetch', { method: 'GET', handle: (query, response, signal) => fetchPdf(response, query.get('url'), signal) }],
-  ['/api/arxiv', { method: 'GET', handle: (query, response, signal) => fetchArxiv(response, query.get('id'), signal) }],
+  ['/api/models', { method: 'POST', handle: listModels }],
 ]);
 
 export function createServer(options = {}) {
   const handleGoogle = createGoogleHandler(options);
   const handleFolder = createFolderSyncHandler(options);
+  const pdfService = createPdfService(options);
+  const routes = new Map(apiRoutes);
+  routes.set('/api/fetch', { method: 'GET', handle: (query, response, signal, request) =>
+    fetchPdf(response, query.get('url'), signal, pdfService, request.headers['x-pdf-session']) });
+  routes.set('/api/arxiv', { method: 'GET', handle: (query, response, signal) =>
+    fetchArxiv(response, query.get('id'), signal, pdfService) });
   let scholarHandler;
   // Let the application return the same 403 for missing and invalid Host headers.
   const server = http.createServer({ requireHostHeader: false });
@@ -291,13 +288,13 @@ export function createServer(options = {}) {
       return handleGoogle(request, response, pathname, port);
     }
     if (pathname.startsWith('/api/folder/')) return handleFolder(request, response, pathname);
-    if (pathname.startsWith('/api/scholar/')) {
+    if (pathname.startsWith('/api/scholar/') || pathname === '/api/resolve-pdf') {
       if (request.headers['x-marginalia'] !== '1') {
         return sendError(response, 403, '缺少 Marginalia 请求标记，请从应用内重试。');
       }
       try {
         // Older desktop bundles omit scholar.mjs from their packaging allowlist.
-        scholarHandler ??= import('./scholar.mjs').then(({ createScholarHandler }) => createScholarHandler(options));
+        scholarHandler ??= import('./scholar.mjs').then(({ createScholarHandler }) => createScholarHandler({ ...options, pdfService }));
         const handleScholar = await scholarHandler;
         return await handleScholar(request, response, pathname);
       } catch {
@@ -316,7 +313,7 @@ export function createServer(options = {}) {
       return;
     }
 
-    const route = apiRoutes.get(pathname);
+    const route = routes.get(pathname);
     if (!route) return sendError(response, 404, '找不到此接口，请检查请求地址');
     if (request.method !== route.method) {
       response.setHeader('Allow', route.method);
@@ -329,7 +326,7 @@ export function createServer(options = {}) {
       const input = route.method === 'POST'
         ? request
         : new URLSearchParams(request.url.slice(pathname.length + 1));
-      await route.handle(input, response, controller.signal);
+      await route.handle(input, response, controller.signal, request);
     } catch {
       if (response.destroyed) return;
       if (response.headersSent) response.destroy();

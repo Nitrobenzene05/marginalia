@@ -8,13 +8,54 @@ import { rawReflow } from './reflow-assist.js';
 export { SYSTEM_PROMPT, SYSTEM_PROMPT_JA };
 
 const KEY = 'marginalia.llm';
-export const PRESETS = [
-  { name: 'DeepSeek Flash', base: 'https://api.deepseek.com', model: 'deepseek-flash' },
-  { name: 'DeepSeek V4 Pro', base: 'https://api.deepseek.com', model: 'deepseek-v4-pro' },
-  { name: t('OpenAI 兼容（自定义）'), base: '', model: '' },
+// Providers with an OpenAI-compatible /chat/completions endpoint. `models` are suggestions only; the settings
+// dialog can fetch the live list from {base}/models. `local` servers need no key.
+export const PROVIDERS = [
+  { id: 'deepseek', name: 'DeepSeek', group: 'cn', base: 'https://api.deepseek.com', model: 'deepseek-flash',
+    models: ['deepseek-flash', 'deepseek-v4-pro'], keyUrl: 'https://platform.deepseek.com/api_keys' },
+  { id: 'qwen', name: '通义千问 Qwen', group: 'cn', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus',
+    models: ['qwen-plus', 'qwen-max', 'qwen-turbo'], keyUrl: 'https://bailian.console.aliyun.com/?apiKey=1' },
+  { id: 'moonshot', name: 'Kimi（Moonshot）', group: 'cn', base: 'https://api.moonshot.cn/v1', model: 'kimi-latest',
+    models: ['kimi-latest', 'moonshot-v1-32k'], keyUrl: 'https://platform.moonshot.cn/console/api-keys' },
+  { id: 'zhipu', name: '智谱 GLM', group: 'cn', base: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-plus',
+    models: ['glm-4-plus', 'glm-4-flash'], keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys' },
+  { id: 'doubao', name: '豆包（火山方舟）', group: 'cn', base: 'https://ark.cn-beijing.volces.com/api/v3', model: '',
+    models: [], keyUrl: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey', modelHint: 'ark' },
+  { id: 'siliconflow', name: '硅基流动 SiliconFlow', group: 'cn', base: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3',
+    models: ['deepseek-ai/DeepSeek-V3', 'Qwen/Qwen2.5-72B-Instruct'], keyUrl: 'https://cloud.siliconflow.cn/account/ak' },
+  { id: 'openai', name: 'OpenAI', group: 'intl', base: 'https://api.openai.com/v1', model: 'gpt-4.1-mini',
+    models: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini'], keyUrl: 'https://platform.openai.com/api-keys' },
+  { id: 'anthropic', name: 'Anthropic Claude', group: 'intl', base: 'https://api.anthropic.com/v1', model: 'claude-haiku-5-5',
+    models: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'], keyUrl: 'https://console.anthropic.com/settings/keys' },
+  { id: 'gemini', name: 'Google Gemini', group: 'intl', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash',
+    models: ['gemini-2.5-flash', 'gemini-2.5-pro'], keyUrl: 'https://aistudio.google.com/apikey' },
+  { id: 'openrouter', name: 'OpenRouter', group: 'intl', base: 'https://openrouter.ai/api/v1', model: 'openrouter/auto',
+    models: ['openrouter/auto'], keyUrl: 'https://openrouter.ai/keys' },
+  { id: 'xai', name: 'xAI Grok', group: 'intl', base: 'https://api.x.ai/v1', model: 'grok-3-mini',
+    models: ['grok-3-mini', 'grok-3'], keyUrl: 'https://console.x.ai/' },
+  { id: 'mistral', name: 'Mistral', group: 'intl', base: 'https://api.mistral.ai/v1', model: 'mistral-small-latest',
+    models: ['mistral-small-latest', 'mistral-large-latest'], keyUrl: 'https://console.mistral.ai/api-keys' },
+  { id: 'groq', name: 'Groq', group: 'intl', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile',
+    models: ['llama-3.3-70b-versatile'], keyUrl: 'https://console.groq.com/keys' },
+  { id: 'ollama', name: 'Ollama', group: 'local', base: 'http://localhost:11434/v1', model: 'qwen2.5:7b',
+    models: [], local: true },
+  { id: 'lmstudio', name: 'LM Studio', group: 'local', base: 'http://localhost:1234/v1', model: '',
+    models: [], local: true },
+  { id: 'custom', name: t('OpenAI 兼容（自定义）'), group: 'custom', base: '', model: '', models: [] },
 ];
+/** @deprecated kept for older callers; same list as PROVIDERS. */
+export const PRESETS = PROVIDERS;
 
-const DEFAULTS = { base: PRESETS[0].base, model: PRESETS[0].model, key: '', temperature: 0.3, autoAnalyze: true, syncKey: true, updatedAt: 0 };
+/** The provider whose base URL matches, or the custom entry. */
+export function providerFor(base = '') {
+  const norm = u => String(u).trim().replace(/\/+$/, '').toLowerCase();
+  return PROVIDERS.find(p => p.base && norm(p.base) === norm(base)) || PROVIDERS.at(-1);
+}
+export const isLocalBase = base => {
+  try { return /^(?:localhost|127\.0\.0\.1|\[::1\])$/i.test(new URL(base).hostname); } catch { return false; }
+};
+
+const DEFAULTS = { base: PROVIDERS[0].base, model: PROVIDERS[0].model, key: '', temperature: 0.3, autoAnalyze: true, syncKey: true, updatedAt: 0 };
 // Settings belong to the account in use: the guest keeps `marginalia.llm`, each Google account its own copy.
 // The first time an account is used on this machine it starts from the guest's settings.
 let scope = '';
@@ -46,7 +87,8 @@ export function applySyncedSettings(remote, updatedAt) {
   saveSettings(next, { updatedAt });
   return next;
 }
-export function hasKey() { return !!loadSettings().key; }
+/** Whether the LLM is usable: a key is set, or the endpoint is a local server that takes none. */
+export function hasKey() { const s = loadSettings(); return !!s.key || (isLocalBase(s.base) && !!s.model); }
 
 const USAGE_KEY = 'marginalia.usage';
 const EMPTY_USAGE = {
@@ -139,8 +181,10 @@ export class LlmError extends Error {
 
 export async function chat(messages, { json = false, signal, maxTokens = 2048, settings } = {}) {
   const s = settings || loadSettings();
-  if (!s.key) throw new LlmError(t('还没有填写 API Key。打开右上角「API 设置」填好后再试。'), 401);
+  if (!s.key && !isLocalBase(s.base)) throw new LlmError(t('还没有填写 API Key。打开右上角「API 设置」填好后再试。'), 401);
   const body = { model: s.model, messages, temperature: Number(s.temperature) || 0.3, max_tokens: maxTokens, stream: false };
+  // Current Claude models reject sampling parameters; let the model use its defaults.
+  if (/^https:\/\/api\.anthropic\.com(?:\/|$)/i.test(s.base)) delete body.temperature;
   if (json) body.response_format = { type: 'json_object' };
   // DeepSeek V4's default thinking consumes the same output budget as the visible answer.
   // Thinking is on by default for every DeepSeek V4 model; Marginalia's tasks don't need it.
@@ -199,6 +243,23 @@ function parseJson(content) {
   }
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
   throw structureError(s);
+}
+
+/** Fetch the model ids the endpoint offers, through the local proxy. */
+export async function listModels(settings, { signal } = {}) {
+  let res;
+  try {
+    res = await fetch('/api/models', { method: 'POST', signal, headers: { 'x-llm-key': settings.key || '', 'x-llm-base': settings.base } });
+  } catch (e) {
+    if (signal?.aborted || e.name === 'AbortError') throw e;
+    throw new LlmError(t('连不上本地服务。请确认 npm start 的窗口还开着，再重试。'), 0);
+  }
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) throw new LlmError(t('接口拒绝了这次请求（HTTP {0}）。请到「API 设置」核对密钥和使用权限后重试。', res.status), res.status);
+    throw new LlmError(t('没能获取模型列表（HTTP {0}）。这家服务可能不提供列表，请直接填写模型名称。', res.status), res.status);
+  }
+  const data = await res.json().catch(() => ({}));
+  return Array.isArray(data.models) ? data.models : [];
 }
 
 export async function testConnection(settings) {

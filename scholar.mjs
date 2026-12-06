@@ -272,10 +272,26 @@ async function readConfigBody(request) {
   } catch {
     throw new ScholarError(400, 'OpenAlex 设置需要有效的 JSON，请检查请求格式。');
   }
-  if (typeof value?.openalexKey !== 'string') {
-    throw new ScholarError(400, '请填写 OpenAlex API Key，清除时请提交空字符串。');
+  const patch = {};
+  if (Object.hasOwn(value ?? {}, 'openalexKey')) {
+    if (typeof value.openalexKey !== 'string') {
+      throw new ScholarError(400, '请填写 OpenAlex API Key，清除时请提交空字符串。');
+    }
+    patch.openalexKey = value.openalexKey.trim();
   }
-  return value.openalexKey.trim();
+  if (Object.hasOwn(value ?? {}, 'unpaywallEmail')) {
+    if (typeof value.unpaywallEmail !== 'string' || value.unpaywallEmail.length > 254 ||
+        (value.unpaywallEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.unpaywallEmail.trim()))) {
+      throw new ScholarError(400, '请输入有效的 Unpaywall 联系邮箱。');
+    }
+    patch.unpaywallEmail = value.unpaywallEmail.trim();
+  }
+  if (Object.hasOwn(value ?? {}, 'llmPdfAssist')) {
+    if (typeof value.llmPdfAssist !== 'boolean') throw new ScholarError(400, 'PDF 链接辅助设置格式不正确。');
+    patch.llmPdfAssist = value.llmPdfAssist;
+  }
+  if (!Object.keys(patch).length) throw new ScholarError(400, '没有可保存的论文检索设置。');
+  return patch;
 }
 
 function sendJson(response, status, value) {
@@ -287,6 +303,7 @@ export function createScholarHandler({
   dataDir = process.env.MARGINALIA_DATA || path.join(homedir(), '.marginalia'),
   secretStore,
   scholarEndpoints,
+  pdfService,
 } = {}) {
   const file = path.resolve(dataDir, 'scholar-config.json');
   const endpoints = {
@@ -296,18 +313,23 @@ export function createScholarHandler({
   };
   const cache = new Map();
 
-  async function readKey() {
+  const defaults = { openalexKey: '', unpaywallEmail: '', llmPdfAssist: true };
+  const decrypt = value => value && secretStore ? secretStore.decrypt(Buffer.from(value, 'base64')) : value;
+  const encrypt = value => value && secretStore ? secretStore.encrypt(value).toString('base64') : value;
+  let configWrite = Promise.resolve();
+
+  async function readConfig() {
     let bytes;
     try {
       bytes = await readFile(file);
     } catch (error) {
-      if (error.code === 'ENOENT') return '';
+      if (error.code === 'ENOENT') return { ...defaults };
       throw new ScholarError(500, configError);
     }
     try {
-      const { openalexKey } = JSON.parse(bytes.toString('utf8'));
-      if (typeof openalexKey === 'string') {
-        return openalexKey && secretStore ? secretStore.decrypt(Buffer.from(openalexKey, 'base64')) : openalexKey;
+      const { openalexKey, unpaywallEmail = '', llmPdfAssist = true } = JSON.parse(bytes.toString('utf8'));
+      if (typeof openalexKey === 'string' && typeof unpaywallEmail === 'string' && typeof llmPdfAssist === 'boolean') {
+        return { openalexKey: decrypt(openalexKey), unpaywallEmail: decrypt(unpaywallEmail), llmPdfAssist };
       }
     } catch {
       // File and decryption errors can contain sensitive details.
@@ -315,15 +337,23 @@ export function createScholarHandler({
     throw new ScholarError(500, configError);
   }
 
-  async function saveKey(openalexKey) {
+  const readKey = async () => (await readConfig()).openalexKey;
+
+  async function saveConfig(patch) {
     const temporary = file + '.' + randomUUID() + '.tmp';
     try {
-      const saved = openalexKey && secretStore ? secretStore.encrypt(openalexKey).toString('base64') : openalexKey;
+      const previous = await readConfig().catch(error => {
+        if (Object.hasOwn(patch, 'openalexKey')) return defaults;
+        throw error;
+      });
+      const { openalexKey, unpaywallEmail, llmPdfAssist } = { ...previous, ...patch };
       await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-      await writeFile(temporary, JSON.stringify({ openalexKey: saved }), { mode: 0o600, flag: 'wx' });
+      await writeFile(temporary, JSON.stringify({
+        openalexKey: encrypt(openalexKey), unpaywallEmail: encrypt(unpaywallEmail), llmPdfAssist,
+      }), { mode: 0o600, flag: 'wx' });
       await rename(temporary, file);
     } catch {
-      throw new ScholarError(500, '无法保存 OpenAlex API Key，请检查本地存储权限后重试。');
+      throw new ScholarError(500, '无法保存论文检索设置，请检查本地存储权限后重试。');
     } finally {
       await rm(temporary, { force: true }).catch(() => {});
     }
@@ -477,15 +507,44 @@ export function createScholarHandler({
 
   const routes = {
     '/api/scholar/config': {
-      GET: async () => ({ hasKey: Boolean(await readKey()) }),
+      GET: async () => {
+        const { openalexKey, unpaywallEmail, llmPdfAssist } = await readConfig();
+        return { hasKey: Boolean(openalexKey), unpaywallEmail, llmPdfAssist };
+      },
       POST: async (_query, request) => {
-        await saveKey(await readConfigBody(request));
+        const patch = await readConfigBody(request);
+        const write = configWrite.then(() => saveConfig(patch));
+        configWrite = write.catch(() => {});
+        await write;
         return { ok: true };
       },
     },
     '/api/scholar/entities': { GET: entities },
     '/api/scholar/search': { GET: search },
     '/api/scholar/recommend': { GET: recommend },
+    '/api/resolve-pdf': { GET: async (query, request, response) => {
+      const controller = new AbortController();
+      response.once('close', () => controller.abort());
+      const token = pdfService.newToken();
+      response.setHeader('X-Pdf-Session', token);
+      const streaming = request.headers.accept === 'application/x-ndjson';
+      if (streaming) response.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8' }).flushHeaders();
+      try {
+        const result = await pdfService.resolve(query, {
+          signal: controller.signal, readConfig, endpoints, token,
+          onStep: source => {
+            if (streaming && !response.destroyed) response.write(JSON.stringify({ source }) + '\n');
+          },
+        });
+        if (response.destroyed) return;
+        const status = result.url ? 200 : 404;
+        if (streaming) response.end(JSON.stringify({ status, result }) + '\n');
+        else sendJson(response, status, result);
+      } catch (error) {
+        if (!streaming) throw error;
+        if (!response.destroyed) response.end(JSON.stringify({ status: 502, result: { tried: [] } }) + '\n');
+      }
+    } },
   };
 
   return async (request, response, pathname) => {
@@ -498,8 +557,8 @@ export function createScholarHandler({
     }
     try {
       const query = new URLSearchParams(request.url.slice(pathname.length + 1));
-      const result = await route[request.method](query, request);
-      if (!response.destroyed) sendJson(response, 200, result);
+      const result = await route[request.method](query, request, response);
+      if (result !== undefined && !response.destroyed) sendJson(response, 200, result);
     } catch (error) {
       if (response.destroyed) return;
       if (error instanceof ScholarError) return sendJson(response, error.status, { error: error.message });

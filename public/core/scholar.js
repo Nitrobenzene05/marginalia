@@ -25,8 +25,9 @@ async function call(path, { method = 'GET', body, signal } = {}) {
 const qs = params => new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length))
   .map(([k, v]) => [k, Array.isArray(v) ? v.join(',') : String(v)])).toString();
 
-export const getConfig = () => call('/api/scholar/config');
-export const saveKey = openalexKey => call('/api/scholar/config', { method: 'POST', body: { openalexKey } });
+export const getConfig = signal => call('/api/scholar/config', { signal });
+export const saveConfig = body => call('/api/scholar/config', { method: 'POST', body });
+export const saveKey = openalexKey => saveConfig({ openalexKey });
 export const entities = (type, q, signal) => call(`/api/scholar/entities?${qs({ type, q })}`, { signal });
 export const search = (params, signal) => call(`/api/scholar/search?${qs({ oaOnly: 1, ...params })}`, { signal });
 export const recommend = (params, signal) => call(`/api/scholar/recommend?${qs(params)}`, { signal });

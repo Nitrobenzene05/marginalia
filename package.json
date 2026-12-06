@@ -1,6 +1,6 @@
 {
   "name": "marginalia",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "type": "module",
   "description": "帮研究者读英文论文、学英文单词的桌面应用",
@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "katex": "^0.19.1",
-    "pdfjs-dist": "^4.10.38"
+    "pdfjs-dist": "^4.10.38",
+    "tough-cookie": "6.0.0"
   },
   "devDependencies": {
     "electron": "^45.6.1",
@@ -33,6 +34,7 @@
       "server.mjs",
       "google.mjs",
       "scholar.mjs",
+      "pdf-resolve.mjs",
       "folder-sync.mjs",
       "public/**",
       "build/icon.png",
