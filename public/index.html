@@ -38,6 +38,7 @@
   <link rel="stylesheet" href="/styles/cosmos.css">
   <link rel="stylesheet" href="/styles/flowmodes.css">
   <link rel="stylesheet" href="/styles/lang-dial.css">
+  <link rel="stylesheet" href="/styles/updater.css">
 </head>
 <body class="at-home">
   <div id="scene" aria-hidden="true">
@@ -104,6 +105,13 @@
         </div>
       </section>
     </div>
+    <div id="update-entry" hidden>
+      <button type="button" id="btn-update" class="btn" aria-expanded="false" aria-controls="update-pop">
+        <span class="update-arrow" aria-hidden="true">↑</span><span class="update-chip-text" aria-hidden="true"></span>
+        <span class="update-chip-bar" aria-hidden="true"></span>
+      </button>
+      <section id="update-pop" role="region" aria-labelledby="update-pop-title" inert></section>
+    </div>
     <button class="btn ghost" id="btn-settings">API 设置 <span class="api-state" id="api-state" hidden><span class="dot" aria-hidden="true"></span>未配置</span></button>
     <button class="btn primary" id="btn-import" title="Ctrl + O" hidden>导入论文</button>
   </header>
@@ -134,6 +142,8 @@
             </div>
             <aside id="desk" class="home-desk" aria-label="案头" hidden></aside>
           </header>
+          <section id="home-update-slip" class="update-slip" aria-labelledby="home-update-title" hidden></section>
+          <aside id="home-update-warning" class="update-slip update-warning" hidden></aside>
           <section class="home-main" id="bookshelf" aria-labelledby="bookshelf-title">
             <h2 id="bookshelf-title" tabindex="-1">书架</h2>
             <div class="shelf-toolbar">
@@ -297,6 +307,25 @@
         <label class="check"><input type="checkbox" name="llmPdfAssist" checked>
           <span>找不到 PDF 时用 LLM 从网页挑选链接（会消耗少量 token）</span></label>
       </fieldset>
+      <fieldset class="group" id="update-group" hidden>
+        <legend>应用版本与更新</legend>
+        <div class="update-settings-head">
+          <div><p id="update-version"></p><p class="hint" id="update-last-check" hidden></p><p class="hint" id="update-status" role="status"></p></div>
+          <button type="button" class="btn ghost" id="btn-check-update">检查更新</button>
+        </div>
+        <label class="check">
+          <input type="checkbox" role="switch" id="update-auto-download" aria-describedby="update-auto-help" checked>
+          <span>有新版本时在后台自动下载<small id="update-auto-help">下载完成后会在书库和顶栏轻声提示，不会打断正在阅读的论文。</small></span>
+        </label>
+        <div class="update-actions" id="update-skipped" hidden>
+          <span id="update-skipped-version"></span><button type="button" class="btn link" id="btn-clear-update-skip">恢复提示</button>
+        </div>
+        <div class="update-actions">
+          <button type="button" class="btn link" id="btn-update-history">查看历史更新记录 ↗</button>
+          <button type="button" class="btn link" id="btn-update-details" hidden>查看更新内容</button>
+        </div>
+        <div id="update-settings-toasts" class="update-inline-toasts" aria-live="polite"></div>
+      </fieldset>
       <p class="form-msg" id="settings-msg" role="status"></p>
       <div class="dlg-foot">
         <button type="button" class="btn ghost" id="btn-test">测试连接</button>
@@ -305,6 +334,11 @@
         <button class="btn primary" value="save" id="btn-save-settings">保存设置</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="dlg-update" class="modal small" aria-labelledby="dlg-update-title">
+    <div id="update-dialog-content"></div>
+    <div id="update-dialog-toasts" class="update-inline-toasts" aria-live="polite"></div>
   </dialog>
 
   <!-- confirm -->

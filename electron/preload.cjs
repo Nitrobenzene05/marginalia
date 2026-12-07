@@ -14,4 +14,16 @@ contextBridge.exposeInMainWorld('marginaliaApp', {
   onOpenPdf: cb => { ipcRenderer.on('open-pdf', (_event, file) => cb(file)); },
   readyForFiles: () => ipcRenderer.send('ready-for-files'),
   setTheme: info => ipcRenderer.send('set-theme', info),
+  updater: {
+    getState: () => ipcRenderer.invoke('updater:get-state'),
+    check: () => ipcRenderer.invoke('updater:check'),
+    download: () => ipcRenderer.invoke('updater:download'),
+    cancel: () => ipcRenderer.invoke('updater:cancel'),
+    installNow: resumeState => ipcRenderer.invoke('updater:install-now', resumeState),
+    skipVersion: version => ipcRenderer.invoke('updater:skip-version', String(version)),
+    clearSkipped: () => ipcRenderer.invoke('updater:clear-skipped'),
+    setAutoDownload: on => ipcRenderer.invoke('updater:set-auto-download', Boolean(on)),
+    consumeResume: () => ipcRenderer.invoke('updater:consume-resume'),
+    onState: cb => { ipcRenderer.on('updater:state', (_e, s) => cb(s)); },
+  },
 });

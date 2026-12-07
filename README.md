@@ -147,6 +147,18 @@ npm run app
 
 多 agent 分工记录见 `plans/`、`tasks/`、`receipts/`、`reviews/`（由 orch 调度：Claude 架构、界面与 Electron 外壳，Codex 写解析器 / 服务 / 存储 / Google 接口 / 同步，Gemini 出视觉与文案方案并验收）。
 
+## 发布新版
+
+如果 `tests/mac-build.test.mjs` 仍检查固定版本号，先把断言改为目标版本并提交。
+
+1. 在 `main` 分支运行 `npm version x.y.z`，将 `x.y.z` 换成要发布的版本号。
+2. 运行 `git push origin main --follow-tags`。GitHub Actions 收到 `v*` 标签后会构建 Windows 和 macOS 安装包，并把产物上传到草稿 Release。
+3. 在 GitHub 的 Releases 页面打开草稿，填写发布说明后发布。中日双语说明可用 `<!-- lang:zh -->` 和 `<!-- lang:ja -->` 分节。
+
+需要手动触发发布流程时，运行 `gh workflow run release.yml --ref vx.y.z`，指定已推送的版本标签。
+
+0.8.0 用户需要手动安装一次 0.8.1，之后可通过应用内自动更新升级。
+
 ## 许可证
 
 Marginalia 以 [MIT 许可证](LICENSE) 开源。可以自由使用、修改和再发布，请保留版权声明。

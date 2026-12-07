@@ -15,6 +15,9 @@ const JA = {
   '进入全屏幕': 'フルスクリーンにする',
   '窗口': 'ウィンドウ', '最小化': 'しまう', '缩放': '拡大/縮小', '前置全部窗口': 'すべてを手前に移動',
   '帮助': 'ヘルプ', '打开 GitHub 项目页': 'GitHub リポジトリを開く', '报告问题': '問題を報告', '打开数据文件夹': 'データフォルダを開く',
+  '检查更新…': 'アップデートを確認…',
+  '正在下载更新 ({0}%)…': 'アップデートをダウンロード中 ({0}%)…',
+  '重启并安装更新 ({0})…': '再起動してアップデート ({0})…',
   '阅读英文论文，顺手学英文单词。': '英語の論文を読みながら、英単語を学べるアプリです。',
 };
 
@@ -25,7 +28,7 @@ export function translator(lang) {
   };
 }
 
-export function menuTemplate({ platform, lang, actions }) {
+export function menuTemplate({ platform, lang, actions, update }) {
   const L = translator(lang);
   const separator = () => ({ type: 'separator' });
   const item = (label, role) => ({ label: L(label), role });
@@ -35,6 +38,14 @@ export function menuTemplate({ platform, lang, actions }) {
     item('剪切', 'cut'), item('复制', 'copy'), item('粘贴', 'paste'), item('全选', 'selectAll'),
   ];
   const developerTools = [item('重新加载', 'reload'), item('开发者工具', 'toggleDevTools')];
+  const openDataDir = { label: L('打开数据文件夹'), click: () => actions.openDataDir() };
+  const openRepo = { label: L('打开 GitHub 项目页'), click: () => actions.openRepo() };
+  let updateItem = { label: L('检查更新…'), click: () => actions.checkUpdates() };
+  if (update?.phase === 'downloading') {
+    updateItem = { label: L('正在下载更新 ({0}%)…', update.percent ?? 0), enabled: false };
+  } else if (update?.phase === 'ready') {
+    updateItem = { label: L('重启并安装更新 ({0})…', update.version), click: () => actions.installUpdate() };
+  }
 
   if (platform !== 'darwin') {
     return [
@@ -45,13 +56,14 @@ export function menuTemplate({ platform, lang, actions }) {
         item('实际大小', 'resetZoom'), item('放大', 'zoomIn'), item('缩小', 'zoomOut'),
         separator(), item('全屏', 'togglefullscreen'),
       ] },
+      ...(platform === 'win32' ? [{ label: L('帮助'), submenu: [updateItem, openDataDir, openRepo] }] : []),
     ];
   }
 
   const command = (label, accelerator, action) => ({ label: L(label), accelerator, click: () => actions.menu(action) });
   return [
     { label: 'Marginalia', submenu: [
-      item('关于 Marginalia', 'about'), separator(),
+      item('关于 Marginalia', 'about'), updateItem, separator(),
       command('设置…', 'CmdOrCtrl+,', 'open-settings'), separator(),
       item('服务', 'services'), separator(),
       item('隐藏 Marginalia', 'hide'), item('隐藏其他', 'hideOthers'), item('全部显示', 'unhide'),
@@ -75,9 +87,9 @@ export function menuTemplate({ platform, lang, actions }) {
       item('最小化', 'minimize'), item('缩放', 'zoom'), separator(), item('前置全部窗口', 'front'),
     ] },
     { label: L('帮助'), role: 'help', submenu: [
-      { label: L('打开 GitHub 项目页'), click: () => actions.openRepo() },
+      openRepo,
       { label: L('报告问题'), click: () => actions.openIssues() },
-      { label: L('打开数据文件夹'), click: () => actions.openDataDir() },
+      openDataDir,
     ] },
   ];
 }

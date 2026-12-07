@@ -26,6 +26,7 @@ import { isMacApp, isMacUA, shortcutLabel, PINCH_STEP } from './core/platform.js
 import { setFlowMode } from './core/flow-modes.js';
 import { openLangDial, showLangVeil } from './core/lang-dial.js';
 import { mountCosmos } from './core/cosmos.js';
+import { mountUpdater } from './core/updater-ui.js';
 
 // Every write through `store` schedules a cloud sync; sync itself uses rawStore so it does not re-trigger.
 const store = { ...rawStore };
@@ -342,6 +343,48 @@ async function finishLanguageSwitch(pending) {
   langVeil = null;
 }
 
+let updateUI;
+let lastUpdatePosition;
+
+function updateScroller() {
+  if (state.view !== 'pdf') return readingScroll();
+  const scroller = $('#pdfview');
+  return { scroller, span: scroller.scrollHeight - scroller.clientHeight };
+}
+
+function getUpdatePosition() {
+  if (!state.paper) return lastUpdatePosition ?? null;
+  const { scroller, span } = updateScroller();
+  const book = state.view === 'flow' && flowController?.mode === 'book' ? flowController.pageInfo() : null;
+  const ratio = book ? (book.page - 1) / Math.max(1, book.pages - 1) : scroller.scrollTop / Math.max(1, span);
+  return { paperId: state.paper.id, view: state.view, scrollRatio: Math.min(1, Math.max(0, ratio)) };
+}
+
+function rememberUpdatePosition() {
+  if (window.marginaliaApp?.updater && state.paper) lastUpdatePosition = getUpdatePosition();
+}
+
+async function resumeAfterUpdate() {
+  try {
+    const intent = pageIntent;
+    const resume = await window.marginaliaApp?.updater?.consumeResume?.();
+    if (!resume?.paperId) return;
+    const paper = await store.getPaper(resume.paperId);
+    if (!paper?.sections || paper.stub || intent !== pageIntent) return;
+    await openPaper(paper, { animated: false });
+    if (state.paper?.id !== resume.paperId) return;
+    if (resume.view === 'pdf') await setView('pdf', { page: true, animated: false });
+    if (state.paper?.id !== resume.paperId || !Number.isFinite(resume.scrollRatio)) return;
+    const ratio = Math.min(1, Math.max(0, resume.scrollRatio));
+    if (state.view === 'flow' && flowController?.mode === 'book') {
+      flowController.goTo(1 + Math.round(ratio * (flowController.pageInfo().pages - 1)));
+    } else {
+      const { scroller, span } = updateScroller();
+      scroller.scrollTo({ top: ratio * Math.max(0, span), behavior: 'instant' });
+    }
+  } catch (error) { console.error(error); }
+}
+
 async function boot() {
   const pendingLang = initLanguage();
   llm.setCacheStore(llmCacheStore());
@@ -367,6 +410,10 @@ async function boot() {
     runSync({ quiet: true });
   } else if (state.folder.folder) runSync({ quiet: true });
   if (pendingLang) await finishLanguageSwitch(pendingLang);
+  if (window.marginaliaApp?.updater) {
+    await resumeAfterUpdate();
+    updateUI = mountUpdater({ getResumeState: getUpdatePosition, showDialog });
+  }
   setInterval(() => { if (!document.hidden) runSync({ quiet: true }); }, 5 * 60 * 1000);
   // Another computer may have written to the shared folder while this window was in the background.
   document.addEventListener('visibilitychange', () => {
@@ -479,6 +526,7 @@ function bindChrome() {
   window.marginaliaApp?.onMenuAction?.(action => {
     if (action === 'open-import') openImport();
     else if (action === 'open-settings') openSettings();
+    else if (action === 'check-updates') updateUI?.openFromMenu();
     else if (state.paper) {
       if (action === 'zoom-in') stepReadingZoom(state.view, 1);
       else if (action === 'zoom-out') stepReadingZoom(state.view, -1);
@@ -1436,6 +1484,7 @@ async function restorePendingProgress() {
 }
 
 function resetReader(to = $('#empty'), { animated = true, outgoing = null, refreshHome = true } = {}) {
+  if (!outgoing) rememberUpdatePosition();
   cancelBookScene({ restore: false });
   stopPaperWork();
   sectionObserver?.disconnect();
@@ -6233,6 +6282,7 @@ function unpinOutgoing(outgoing) {
 function returnBook({ scrollToShelf }) {
   const outgoing = currentPage();
   if (!outgoing?.matches('#flow, #pdfview')) { resetReader(); positionHome({ scrollToShelf }); return; }
+  rememberUpdatePosition();
   const paper = state.paper;
   flushProgress();
   if (!paper.trial) {

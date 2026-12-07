@@ -1,0 +1,115 @@
+name: Build and draft release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm ci
+      - run: npm test
+      - name: Write Google client configuration
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          node -e "const json = process.env.GOOGLE_CLIENT_JSON; if (json) require('node:fs').writeFileSync('build/google-client.json', json)"
+      - name: Build macOS packages
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+        run: npx electron-builder --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+        with:
+          name: Marginalia-mac
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.blockmap
+            release/latest-mac.yml
+          if-no-files-found: error
+          overwrite: true
+
+  build-win:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm ci
+      - run: npm test
+      - name: Write Google client configuration
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          node -e "const json = process.env.GOOGLE_CLIENT_JSON; if (json) require('node:fs').writeFileSync('build/google-client.json', json)"
+      - name: Build Windows installer
+        run: npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Marginalia-win
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: [build-mac, build-win]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Marginalia-mac
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: Marginalia-win
+          path: release
+      - name: Create SHA-256 checksums
+        working-directory: release
+        shell: bash
+        run: |
+          test -f latest.yml
+          test -f latest-mac.yml
+          shopt -s failglob
+          sha256sum -- *.exe *.dmg *.zip > SHA256SUMS.txt
+      - name: Create draft release
+        working-directory: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          release_exists=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" |
+            jq -s --arg tag "$GITHUB_REF_NAME" 'flatten | any(.tag_name == $tag)')
+          if [[ "$release_exists" == true ]]; then
+            echo "::error::A release already exists for $GITHUB_REF_NAME. Check that release before retrying."
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --repo "$GITHUB_REPOSITORY" ./*

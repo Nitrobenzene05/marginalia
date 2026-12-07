@@ -6,6 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer } from '../server.mjs';
 import { menuTemplate, translator } from './menu.mjs';
+import { createUpdater } from './updater.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 5178);
@@ -20,6 +21,8 @@ let serverReady = false;
 let quitting = false;
 let windowReadyToShow = false;
 let rendererReady = false;
+let resumingQuit = false;
+let updateMenu;
 let readingPdf = Promise.resolve();
 const pendingFiles = [];
 const pendingMenuActions = [];
@@ -30,6 +33,19 @@ let L = translator(lang);
 
 const hasInstanceLock = app.requestSingleInstanceLock();
 if (!hasInstanceLock) app.quit();
+const updater = hasInstanceLock ? createUpdater({
+  app, closeServer, reopenServer: startServer,
+  onState: state => {
+    if (win && !win.webContents.isDestroyed()) win.webContents.send('updater:state', state);
+    const update = {
+      phase: state.phase, version: state.release?.version, percent: Math.floor(state.progress?.percent ?? 0),
+    };
+    if (updateMenu?.phase !== update.phase || updateMenu.version !== update.version || updateMenu.percent !== update.percent) {
+      updateMenu = update;
+      buildMenu();
+    }
+  },
+}) : null;
 function focusWindow() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
@@ -101,6 +117,18 @@ function startServer() {
   });
 }
 
+function closeServer() {
+  if (!server) return Promise.resolve();
+  const running = server;
+  return new Promise((resolve, reject) => {
+    running.close(error => {
+      if (error && error.code !== 'ERR_SERVER_NOT_RUNNING') return reject(error);
+      if (server === running) server = null;
+      resolve();
+    });
+  });
+}
+
 function createWindow() {
   const window = new BrowserWindow({
     width: 1360, height: 880, minWidth: 960, minHeight: 640,
@@ -117,13 +145,14 @@ function createWindow() {
   window.once('ready-to-show', () => {
     windowReadyToShow = true;
     window.show();
+    if (serverReady && !quitting) updater?.markBootReady();
   });
   const { webContents } = window;
+  webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) rendererReady = false;
+  });
+  webContents.on('render-process-gone', () => { rendererReady = false; });
   if (isMac) {
-    webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
-      if (isMainFrame && !isSameDocument) rendererReady = false;
-    });
-    webContents.on('render-process-gone', () => { rendererReady = false; });
     webContents.on('did-finish-load', () => webContents.setVisualZoomLevelLimits(1, 1));
     window.on('enter-full-screen', () => webContents.send('fullscreen', true));
     window.on('leave-full-screen', () => webContents.send('fullscreen', false));
@@ -179,10 +208,19 @@ async function queuePdf(filePath) {
 }
 
 function sendMenuAction(action) {
-  if (action === 'open-import' || action === 'open-settings') showMacWindow();
-  else if (!win) return;
+  if (isMac && (action === 'open-import' || action === 'open-settings' || action === 'check-updates')) showMacWindow();
+  if (!win) return;
   if (rendererReady) win.webContents.send('menu-action', action);
   else pendingMenuActions.push(action);
+}
+
+function markRendererReady() {
+  if (!win || quitting) return;
+  rendererReady = true;
+  if (isMac && win.isFullScreen()) win.webContents.send('fullscreen', true);
+  for (const action of pendingMenuActions) win.webContents.send('menu-action', action);
+  pendingMenuActions.length = 0;
+  flushOpenFiles();
 }
 
 if (isMac) {
@@ -196,19 +234,27 @@ if (isMac) {
     }
   });
   app.on('activate', showMacWindow);
-  app.on('before-quit', () => {
-    quitting = true;
-    server?.close();
-  });
-  ipcMain.on('ready-for-files', event => {
-    if (!fromMainWindow(event) || quitting) return;
-    rendererReady = true;
-    if (win.isFullScreen()) win.webContents.send('fullscreen', true);
-    for (const action of pendingMenuActions) win.webContents.send('menu-action', action);
-    pendingMenuActions.length = 0;
-    flushOpenFiles();
-  });
 }
+ipcMain.on('ready-for-files', event => {
+  if (fromMainWindow(event)) markRendererReady();
+});
+
+app.on('before-quit', event => {
+  if (!quitting && updater?.needsQuitInstall()) {
+    event.preventDefault();
+    if (!resumingQuit) {
+      resumingQuit = true;
+      void updater.installOnQuit().finally(() => {
+        quitting = true;
+        app.quit();
+      });
+    }
+    return;
+  }
+  quitting = true;
+  updater?.stop();
+  server?.close();
+});
 
 ipcMain.handle('open-external', (_e, url) => {
   if (typeof url === 'string' && isWeb(url)) return shell.openExternal(url);
@@ -235,6 +281,25 @@ ipcMain.on('set-theme', (event, info) => {
   } catch (error) { console.warn('Could not save the window background:', error.message); }
 });
 
+if (updater) {
+  const handlers = {
+    'get-state': updater.getState,
+    check: () => updater.check({ manual: true }),
+    download: updater.download,
+    cancel: updater.cancel,
+    'install-now': updater.installNow,
+    'skip-version': updater.skipVersion,
+    'clear-skipped': updater.clearSkipped,
+    'set-auto-download': updater.setAutoDownload,
+    'consume-resume': updater.consumeResume,
+  };
+  for (const [channel, handler] of Object.entries(handlers)) {
+    ipcMain.handle(`updater:${channel}`, (event, ...args) => {
+      if (fromMainWindow(event) && !quitting) return handler(...args);
+    });
+  }
+}
+
 function buildMenu() {
   const actions = {
     menu: sendMenuAction,
@@ -242,8 +307,13 @@ function buildMenu() {
     openRepo: () => shell.openExternal(REPO),
     openIssues: () => shell.openExternal(REPO + '/issues'),
     openDataDir: () => shell.openPath(app.getPath('userData')),
+    checkUpdates: () => {
+      void updater?.check({ manual: true });
+      sendMenuAction('check-updates');
+    },
+    installUpdate: () => { void updater?.installNow(); },
   };
-  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ platform: process.platform, lang, actions })));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ platform: process.platform, lang, actions, update: updateMenu })));
   if (isMac) {
     app.setAboutPanelOptions({
       applicationName: 'Marginalia',
@@ -283,6 +353,5 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   if (isMac) return;
-  server?.close();
   app.quit();
 });

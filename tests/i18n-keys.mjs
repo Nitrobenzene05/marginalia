@@ -52,6 +52,7 @@ export function disciplineKeys() {
 export const UI_FILES = [
   'public/app.js', 'public/core/bookshelf.js', 'public/core/flow-modes.js', 'public/core/folder.js', 'public/core/google.js',
   'public/core/scholar.js', 'public/core/pdf-resolve.js', 'public/core/theme.js', 'public/core/homeart.js', 'public/core/llm.js', 'public/core/i18n.js',
+  'public/core/updater-ui.js', 'public/core/release-notes.js',
 ];
 export const SERVER_FILES = ['server.mjs', 'google.mjs', 'folder-sync.mjs'];
 

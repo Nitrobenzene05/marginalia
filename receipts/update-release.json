@@ -1,0 +1,17 @@
+{
+  "task": "tasks/update-release.md",
+  "status": "done",
+  "files_changed": [
+    ".github/workflows/release.yml",
+    ".github/workflows/mac.yml",
+    "README.md",
+    "README.ja.md",
+    "receipts/update-release.json"
+  ],
+  "tests": {
+    "command": "node --test tests/mac-build.test.mjs",
+    "passed": true,
+    "summary": "4/4 通过。npx --yes @action-validator/cli .github/workflows/release.yml 校验通过，退出码为 0。本地模拟验证了两个 Secret 步骤在缺值时跳过写文件、设置时原样写入多行 UTF-8 JSON，以及 SHA256SUMS.txt 能校验全部 5 个样例安装文件、缺少更新清单时会失败。草稿步骤的 Bash 语法检查通过。"
+  },
+  "notes": "publish 通过 needs 等待 build-mac 和 build-win 成功，再按名称下载同一运行中的 Marginalia-mac 和 Marginalia-win 到 release/。校验两份更新清单并为 exe、dmg、zip 生成 SHA256SUMS.txt 后，以 contents: write 权限和 GITHUB_TOKEN 上传全部文件到对应标签的草稿 Release。同一标签的 publish 串行，已有 Release 时停止并保留现有内容。GOOGLE_CLIENT_JSON 只注入各构建的写入步骤，未设置时 Node 检测到空值，跳过创建 build/google-client.json 并继续打包。main 推送在 macOS 上安装依赖并跑 npm test。手动发版使用已推送的 v* 标签，分支上的手动运行只跑测试。现有 mac-build 测试固定断言版本 0.8.1，后续升级需更新该断言，两份 README 均已说明。改动仅在本地，GitHub Actions 上的打包和草稿上传尚未实跑。"
+}

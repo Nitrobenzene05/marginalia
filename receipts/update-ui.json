@@ -1,0 +1,26 @@
+{
+  "task": "tasks/update-ui.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/release-notes.js",
+    "public/core/updater-ui.js",
+    "public/styles/updater.css",
+    "public/index.html",
+    "public/app.js",
+    "public/i18n/ja.js",
+    "tests/i18n-keys.mjs",
+    "logs/update-ui-available.png",
+    "logs/update-ui-downloading.png",
+    "logs/update-ui-ready.png",
+    "logs/update-ui-error.png",
+    "logs/update-ui-justUpdated.png",
+    "logs/update-ui-web-topbar.png",
+    "receipts/update-ui.json"
+  ],
+  "tests": {
+    "command": "node --test tests/release-notes.test.mjs tests/i18n.test.mjs; $env:NODE_OPTIONS='--no-experimental-global-navigator'; npm.cmd test",
+    "passed": true,
+    "summary": "专项通过 11/11。当前 Windows 上 Node 的 navigator.language 默认为 ja-JP，原样执行 npm test 有 285/295 通过，10 项失败来自 analysis、bookshelf 和 llm 测试对中文默认语言的依赖。仅在测试进程关闭 Node 的全局 navigator 后，npm test 通过 295/295，包括并行任务的 updater、mac-menu 和 mac-build 用例。"
+  },
+  "notes": "用 npm start 启动本地服务，独立 Chrome 会话注入假的 updater bridge，按 available、downloading、ready、error、justUpdated 顺序截图。另截无注入的网页版顶栏，确认顶栏和设置都没有更新入口。六张路径见 files_changed，logs/ 由仓库的 gitignore 排除，截图留在工作区。960×640 核对了中日文顶栏布局，日文额外模拟了 macOS 窗口按钮预留空间。浏览器验证了四套主题的胶囊和弹层文字对比度、减弱动效、Esc 焦点回归、设置操作、阅读与复习期间的静默行为。用仓库 PDF 走完模拟重启，重排正文返回 42%，原版 PDF 返回 58%，书册模式返回第 56 页。续读记录在离开论文前捕获，缺少论文时留在书库，升级通知等离开读页后才显示。现有 API 设置命名保留。GitHub 下载、系统安装与原生菜单跨进程行为未做真机演练。"
+}

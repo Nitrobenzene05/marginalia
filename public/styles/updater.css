@@ -1,0 +1,162 @@
+#update-entry {
+  position: relative;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  -webkit-app-region: no-drag;
+}
+
+#btn-update {
+  position: relative;
+  overflow: clip;
+  justify-content: center;
+  gap: var(--space-1);
+  height: 28px;
+  min-width: var(--control-h);
+  padding-inline: var(--space-2);
+  border-color: var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--accent);
+  font-weight: var(--fw-semibold);
+  font-size: var(--text-xs);
+}
+#btn-update:hover { background: color-mix(in srgb, var(--card), var(--accent) 8%); }
+#btn-update:active { background: color-mix(in srgb, var(--card), var(--accent) 14%); }
+.update-arrow { font-size: var(--text-body); }
+.update-chip-bar {
+  display: none;
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform var(--dur-2) linear;
+}
+.update-downloading .update-chip-bar { display: block; }
+
+@media (max-width: 1179px) {
+  #btn-update:not(.update-downloading) .update-chip-text { display: none; }
+}
+@media (min-width: 901px) and (max-width: 1055px) {
+  .topbar:has(#update-entry:not([hidden])) { gap: var(--space-1); }
+}
+body.reading #btn-update { opacity: .75; cursor: default; transition: none; }
+body.reading #btn-update:hover { opacity: 1; background: var(--card); }
+body.reading .update-chip-bar { transition: none; }
+
+#update-pop {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100dvh - var(--topbar-h) - var(--space-2));
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--overlay);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+  transform-origin: top right;
+  transform: var(--update-pop-origin, scale(.96));
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--update-exit, var(--dur-exit-2)) var(--ease-in),
+    transform var(--update-exit, var(--dur-exit-2)) var(--ease-in),
+    visibility var(--update-exit, var(--dur-exit-2)) allow-discrete;
+}
+#update-pop[data-open] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+}
+
+#dlg-update { margin-block: auto; inset-block-start: -4%; }
+#update-dialog-content { padding: var(--space-6); }
+:is(#update-pop, #update-dialog-content) { display: grid; gap: var(--space-3); }
+:is(#update-pop, #dlg-update) :is(h2, h3) { color: var(--text); }
+:is(#update-pop, #dlg-update) .dlg-head { gap: var(--space-2); align-items: start; }
+:is(#update-pop, #dlg-update) .dlg-head .btn { flex: none; }
+
+.update-meta, .update-actions, .update-settings-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.update-meta, .update-settings-head { justify-content: space-between; }
+.update-release { display: grid; justify-items: start; gap: var(--space-1); }
+.update-notes {
+  max-width: 100%;
+  max-height: 240px;
+  overflow: auto;
+  contain: content;
+  padding-block: var(--space-2);
+  border-block: 1px solid var(--line-2);
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.update-notes :is(p, ul, ol, h3) { margin-block: 0 var(--space-2); }
+.update-notes > :last-child { margin-bottom: 0; }
+.update-notes :is(ol, ul) { padding-inline-start: var(--space-6); }
+.update-notes a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.update-notes h3 { font-size: var(--text-body); }
+.update-notes code { font: var(--text-xs) var(--font-mono); background: var(--panel); }
+.update-progress { display: grid; gap: var(--space-1); }
+.update-progress .bar { min-width: min(160px, 100%); }
+
+.update-slip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--line-2);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--radius-paper);
+  background: var(--card);
+  font-variant-numeric: tabular-nums;
+  opacity: 1;
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out), display var(--dur-2) allow-discrete;
+}
+.update-slip[hidden] {
+  opacity: 0;
+  transform: var(--update-slip-origin, translateY(-4px));
+  transition: opacity var(--update-exit, var(--dur-exit-2)) var(--ease-in),
+    transform var(--update-exit, var(--dur-exit-2)) var(--ease-in),
+    display var(--update-exit, var(--dur-exit-2)) allow-discrete;
+}
+@starting-style {
+  .update-slip:not([hidden]) { opacity: 0; transform: var(--update-slip-origin, translateY(-4px)); }
+}
+.update-slip-main { flex: 1 1 240px; min-width: 0; }
+.update-slip h2 { font: var(--fw-semibold) var(--text-body)/var(--leading-ui) var(--font-ui); color: var(--text); }
+.update-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.update-warning { border-inline-start-color: var(--bad); }
+.update-warning p { flex: 1 1 240px; }
+.update-error { color: var(--bad); }
+
+:is(.update-slip, #update-pop, #dlg-update, #update-group, .update-toast) .btn {
+  min-height: 28px;
+  min-width: var(--control-h);
+}
+:is(.update-slip, #update-pop, #dlg-update, #update-group) .btn.link { color: var(--text); }
+:is(.update-slip, #update-pop, #dlg-update, #update-group) .btn.link:hover { color: var(--accent); }
+#update-group .check { min-height: var(--control-h); }
+#update-group { font-variant-numeric: tabular-nums; }
+.update-toast { flex-wrap: wrap; max-width: min(540px, calc(100vw - 32px)); }
+.update-toast .btn.link { color: var(--toast-link); }
+.update-toast :focus-visible { outline-color: var(--toast-link); }
+.update-inline-toasts:empty { display: none; }
+#update-dialog-toasts:not(:empty) { padding: 0 var(--space-6) var(--space-6); }
+.update-inline-toasts .update-toast { border-radius: var(--radius-md); }
+body.reading :is(#update-pop, .update-slip, .update-toast-slot),
+body:has(#review:not([hidden])) :is(#update-pop, .update-slip, .update-toast-slot) { display: none !important; transition: none; }
+
+:root[data-reduce-motion] { --update-pop-origin: none; --update-slip-origin: none; --update-exit: 150ms; }
+@media (prefers-reduced-motion: reduce) {
+  :root { --update-pop-origin: none; --update-slip-origin: none; --update-exit: 150ms; }
+}

@@ -149,6 +149,18 @@ npm run app
 
 マルチエージェントでの分担記録は `plans/`、`tasks/`、`receipts/`、`reviews/` に残しています（orch で統括：Claude が設計・UI・Electron シェル、Codex がパーサー・サーバー・ストレージ・Google 連携・同期、Gemini がビジュアル・コピー案と検収を担当）。
 
+## 新バージョンのリリース
+
+`tests/mac-build.test.mjs` で固定のバージョン番号を検証している場合は、先に検証対象をリリースするバージョンに変更し、コミットします。
+
+1. `main` ブランチで `npm version x.y.z` を実行します。`x.y.z` にはリリースするバージョン番号を指定してください。
+2. `git push origin main --follow-tags` を実行します。GitHub Actions は `v*` タグを受け取ると、Windows と macOS のインストーラーをビルドし、リリースの下書きに添付します。
+3. GitHub の Releases ページで下書きを開き、リリースノートを書いて公開します。中国語と日本語を併記する場合は、`<!-- lang:zh -->` と `<!-- lang:ja -->` で分けられます。
+
+リリースのワークフローを手動で実行する場合は、`gh workflow run release.yml --ref vx.y.z` にプッシュ済みのバージョンタグを指定します。
+
+0.8.0 をお使いの場合は、0.8.1 を一度手動でインストールしてください。以降はアプリ内の自動更新を利用できます。
+
 ## ライセンス
 
 Marginalia は [MIT ライセンス](LICENSE) で公開しています。著作権表示を残せば、自由に利用・改変・再配布できます。
