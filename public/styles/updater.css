@@ -35,12 +35,18 @@
 .update-downloading .update-chip-bar { display: block; }
 
 @media (max-width: 1179px) {
-  #btn-update:not(.update-downloading) .update-chip-text { display: none; }
+  #btn-update .update-chip-text { display: none; }
+}
+@media (max-width: 1256px) {
+  html.is-mac-app:not(.is-fullscreen) #btn-update .update-chip-text { display: none; }
 }
 @media (min-width: 901px) and (max-width: 1055px) {
   .topbar:has(#update-entry:not([hidden])) { gap: var(--space-1); }
+  html.is-mac-app:not(.is-fullscreen) .topbar:has(#update-entry:not([hidden])) #view-seg { margin-inline-start: var(--space-1); }
+  html.is-mac-app:not(.is-fullscreen) .topbar:has(#update-entry:not([hidden]))
+    :is(#view-seg button, #btn-account, #btn-sync, #btn-settings, #btn-import) { padding-inline: var(--space-2); }
 }
-body.reading #btn-update { opacity: .75; cursor: default; transition: none; }
+body.reading #btn-update { opacity: .75; transition: none; }
 body.reading #btn-update:hover { opacity: 1; background: var(--card); }
 body.reading .update-chip-bar { transition: none; }
 
@@ -152,9 +158,9 @@ body.reading .update-chip-bar { transition: none; }
 .update-toast :focus-visible { outline-color: var(--toast-link); }
 .update-inline-toasts:empty { display: none; }
 #update-dialog-toasts:not(:empty) { padding: 0 var(--space-6) var(--space-6); }
-.update-inline-toasts .update-toast { border-radius: var(--radius-md); }
-body.reading :is(#update-pop, .update-slip, .update-toast-slot),
-body:has(#review:not([hidden])) :is(#update-pop, .update-slip, .update-toast-slot) { display: none !important; transition: none; }
+:is(#toasts, .update-inline-toasts) .update-toast { border-radius: var(--radius-md); }
+body.reading .update-slip,
+body:has(#review:not([hidden])) .update-slip { display: none !important; transition: none; }
 
 :root[data-reduce-motion] { --update-pop-origin: none; --update-slip-origin: none; --update-exit: 150ms; }
 @media (prefers-reduced-motion: reduce) {

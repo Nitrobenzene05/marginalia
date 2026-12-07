@@ -1,0 +1,29 @@
+{
+  "task": "tasks/update-ui-fix1.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/updater-ui.js",
+    "public/styles/updater.css",
+    "public/i18n/ja.js",
+    "logs/update-fix1-960-ja-mac-api-hidden.png",
+    "logs/update-fix1-960-ja-mac-api-visible.png",
+    "logs/update-fix1-960-ja-win-api-hidden.png",
+    "logs/update-fix1-960-ja-win-api-visible.png",
+    "logs/update-fix1-960-zh-mac-api-hidden.png",
+    "logs/update-fix1-960-zh-mac-api-visible.png",
+    "logs/update-fix1-960-zh-win-api-hidden.png",
+    "logs/update-fix1-960-zh-win-api-visible.png",
+    "logs/update-fix1-multiline-error-toast.png",
+    "logs/update-fix1-permission-bookshelf.png",
+    "logs/update-fix1-reading-menu-latest.png",
+    "logs/update-fix1-reading-popover-focus.png",
+    "logs/update-fix1-reading-settings-available.png",
+    "receipts/update-ui-fix1.json"
+  ],
+  "tests": {
+    "command": "$env:NODE_OPTIONS='--no-experimental-global-navigator'; npm.cmd test",
+    "passed": true,
+    "summary": "295/295 通过，0 失败。另在本地 Chrome 用仓库 PDF 和模拟 updater 验证阅读中手动操作、被动提示静默、安装重试的 42% 续读位置、取消授权后的单次提示、两个胶囊断点、焦点和多行 toast。"
+  },
+  "notes": "1. 阅读中点胶囊可打开 Popover，点原生菜单或设置里的「检查更新」立即打开更新弹窗。手动结果及时显示，新检查清理旧提示，被动提示在阅读和复习中保持静默。\n2. 普通窗口在 ≤1179px、非全屏 Mac 窗口在 ≤1256px 隐藏胶囊文字，进度或版本信息放在 title 和 aria-label。窄窗 Mac 顶栏收紧按钮内边距和视图组留白，960px 下中日文 × API 标记显隐 × Mac 样式开关共 8 种组合均无溢出，右侧按钮右边缘均为 944px。\n3. 安装失败的「重试」调用 installNow，并重新读取当前续读位置。浏览器记录确认连续两次安装调用均携带同一篇论文、flow 视图和约 42% 的滚动比例。\n4. permission 且 release 保留时按就绪状态渲染，胶囊、书库夹页和已打开的 Popover 保持可用，错误只显示在 toast，首个操作是「现在重启更新」。补充了授权提示的日文翻译。\n5. Popover 初始焦点落在首个按钮，内容重绘时也避免将焦点移到标题。Esc 返回胶囊。\n6. 底部更新 toast 使用 --radius-md，截图验证了多行布局。\n7. showDialog 默认适配现有 (dialog, from) 调用签名，内部把触发元素包装为 openDialog 所需的 { from }。\n截图共 13 张，保存在工作区 logs/，该目录受 gitignore 排除。Mac 布局、授权取消、原生菜单事件和安装由 Windows 上的 Chrome 模拟，未进行 macOS 原生授权或真实安装。"
+}

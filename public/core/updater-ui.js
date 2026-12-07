@@ -7,6 +7,8 @@ const $ = selector => document.querySelector(selector);
 const version = value => String(value ?? '').replace(/^v/iu, '');
 const percent = state => Math.round(Math.min(100, Math.max(0, Number(state?.progress?.percent) || 0)));
 const downloading = state => ['downloading', 'verifying'].includes(state?.phase);
+const permissionReady = state => state?.phase === 'error' && state.error?.code === 'permission' && Boolean(state.release);
+const displayPhase = state => permissionReady(state) ? 'ready' : state?.phase;
 const dateTime = new Intl.DateTimeFormat(getLang(), { dateStyle: 'medium', timeStyle: 'short' });
 const releaseDate = new Intl.DateTimeFormat(getLang(), { dateStyle: 'medium' });
 const dateLabel = (value, format) => value && Number.isFinite(new Date(value).getTime()) ? format.format(new Date(value)) : '';
@@ -42,7 +44,7 @@ function openExternal(url) {
 
 function phaseTitle(state) {
   const next = version(state?.release?.version);
-  switch (state?.phase) {
+  switch (displayPhase(state)) {
     case 'ready': return t('Marginalia {0} 已准备就绪', next);
     case 'available': return t('发现新版本 Marginalia {0}', next);
     case 'downloading': return t('正在下载 Marginalia {0}', next);
@@ -108,7 +110,7 @@ function updateProgress(root, state) {
   root.querySelector('.update-progress-label').textContent = label;
 }
 
-export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
+export function mountUpdater({ getResumeState, showDialog = (dialog, from) => openDialog(dialog, { from }) } = {}) {
   if (!window.marginaliaApp?.updater) return;
   const entry = $('#update-entry');
   const chip = $('#btn-update');
@@ -127,21 +129,25 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
   let launchNotes = null;
   let hiddenSlip;
   let hiddenWarning;
+  let immediateNotice;
   let activeNotice;
   let operation = 'check';
+  let installErrorReported = false;
   let receivedPush = false;
   let dialogTrigger;
 
   const quiet = () => document.body.classList.contains('reading') || !review.hidden;
   const home = () => document.body.classList.contains('at-home') && !$('#empty').hidden && !quiet();
-  const offered = () => state?.release && (state.phase === 'ready'
+  const offered = () => state?.release && (displayPhase(state) === 'ready'
     || (state.phase === 'available' && (state.manual || !state.autoDownload))
     || (downloading(state) && state.manual));
 
-  function queueNotice(key, text, actions = [], duration = 8000) {
+  function queueNotice(key, text, actions = [], { immediate = false, duration = 8000 } = {}) {
     if (key && seen.has(key)) return;
     if (key) seen.add(key);
-    notices.push({ text, actions, duration });
+    const notice = { text, actions, duration, immediate };
+    if (immediate) immediateNotice = notice;
+    else notices.push(notice);
     showNotice();
   }
 
@@ -152,21 +158,35 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
     return null;
   }
 
+  function removeActiveNotice() {
+    clearTimeout(activeNotice.timer);
+    activeNotice.slot.remove();
+    activeNotice = null;
+  }
+
+  function clearImmediateNotice() {
+    immediateNotice = null;
+    if (activeNotice?.notice.immediate) removeActiveNotice();
+  }
+
   function showNotice() {
-    const host = quiet() ? null : noticeHost();
-    if (activeNotice && !host) {
-      clearTimeout(activeNotice.timer);
-      activeNotice.slot.remove();
-      notices.unshift(activeNotice.notice);
-      activeNotice = null;
+    const host = noticeHost();
+    if (activeNotice && (!host || immediateNotice || (quiet() && !activeNotice.notice.immediate))) {
+      const { notice, slot } = activeNotice;
+      removeActiveNotice();
+      if (!slot.inert) {
+        if (!notice.immediate) notices.unshift(notice);
+        else if (!host) immediateNotice ??= notice;
+      }
     }
     if (!host) return;
     if (activeNotice) {
       if (activeNotice.slot.parentElement !== host) host.append(activeNotice.slot);
       return;
     }
-    const notice = notices.shift();
+    const notice = immediateNotice ?? (!quiet() && notices.shift());
     if (!notice) return;
+    immediateNotice = null;
     const finish = async () => {
       const current = activeNotice;
       if (!current || current.notice !== notice || current.slot.inert) return;
@@ -174,13 +194,12 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
       current.slot.inert = true;
       await animate(current.slot, [{ opacity: 1 }, { opacity: 0 }], { duration: 150 });
       if (activeNotice === current) {
-        current.slot.remove();
-        activeNotice = null;
+        removeActiveNotice();
         showNotice();
       }
     };
     const toast = element('div', { className: 'toast update-toast' }, element('span', { text: notice.text }),
-      ...notice.actions.map(([label, run]) => button(label, node => { run(node); void finish(); }, 'link')));
+      ...notice.actions.map(([label, run]) => button(label, node => { void finish(); run(node); }, 'link')));
     const slot = element('div', { className: 'toast-slot update-toast-slot' }, toast);
     host.append(slot);
     activeNotice = { notice, slot, timer: setTimeout(finish, notice.duration) };
@@ -190,11 +209,12 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
   async function request(name, invoke, kind) {
     if (inFlight.has(name)) return;
     inFlight.add(name);
+    if (kind === 'check') clearImmediateNotice();
     if (kind) operation = kind;
     sync();
     try { await invoke(); }
     catch {
-      queueNotice(null, errorMessage('unknown', kind), errorActions(kind));
+      queueNotice(null, errorMessage('unknown', kind), errorActions(kind), { immediate: true });
     } finally {
       inFlight.delete(name);
       sync();
@@ -205,23 +225,25 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
   const download = () => request('download', () => window.marginaliaApp?.updater?.download?.(), 'download');
   const cancel = () => request('cancel', () => window.marginaliaApp?.updater?.cancel?.());
   const install = () => {
-    if (quiet() || state?.phase !== 'ready') return;
+    if (inFlight.has('installNow') || (displayPhase(state) !== 'ready' && !(state?.phase === 'error' && operation === 'install'))) return;
+    installErrorReported = false;
     return request('installNow', () => window.marginaliaApp?.updater?.installNow?.(getResumeState?.()), 'install');
   };
   const manualDownload = (url = state?.release?.url) => [t('手动下载安装包 ↗'), () => openExternal(url)];
   function errorActions(kind = operation, url = state?.release?.url) {
-    return [[t('重试'), kind === 'download' ? download : check], manualDownload(url)];
+    if (permissionReady(state)) return [[t('现在重启更新'), install], manualDownload(url)];
+    const retry = kind === 'install' ? install : kind === 'download' ? download : check;
+    return [[t('重试'), retry], manualDownload(url)];
   }
 
   function setPopover(open, { focus = false } = {}) {
     chip.setAttribute('aria-expanded', String(open));
     pop.toggleAttribute('data-open', open);
     pop.inert = !open;
-    if (focus) (open ? pop.querySelector('h2') : chip).focus({ preventScroll: true });
+    if (focus) (open ? pop.querySelector('button') : chip).focus({ preventScroll: true });
   }
 
   function openUpdate(from = document.activeElement, updated = null) {
-    if (quiet()) return;
     if (!dialog.open) dialogTrigger = from;
     launchNotes = updated;
     setPopover(false);
@@ -235,16 +257,17 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
     const focus = root.contains(document.activeElement);
     root.replaceChildren(...build());
     rendered.set(root, key);
-    if (focus) root.querySelector('h2, button')?.focus({ preventScroll: true });
+    if (focus) root.querySelector(root === pop ? 'button' : 'h2, button')?.focus({ preventScroll: true });
   }
 
   function renderDetails(root, id, close, updated = null) {
     const release = updated ? { version: updated.to, body: updated.body, url: updated.url } : state?.release;
-    const phase = updated ? 'updated' : state?.phase;
+    const phase = updated ? 'updated' : displayPhase(state);
+    const needsPermission = !updated && permissionReady(state);
     const current = version(updated?.from ?? state?.currentVersion);
     const next = version(release?.version);
     const failure = phase === 'error' && errorMessage(state?.error?.code, operation);
-    replace(root, JSON.stringify([phase, current, release?.version, release?.body, release?.url, release?.publishedAt, failure]), () => {
+    replace(root, JSON.stringify([phase, current, release?.version, release?.body, release?.url, release?.publishedAt, failure, needsPermission]), () => {
       const heading = element('h2', { id, text: updated ? t('已更新到 Marginalia {0}', next) : phaseTitle(state) });
       heading.tabIndex = -1;
       const head = element('div', { className: 'dlg-head' }, heading, dismissButton(t('关闭'), close));
@@ -263,7 +286,7 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
       const actions = element('div', { className: 'update-actions' });
       if (phase === 'ready') {
         sections.push(element('div', { className: 'hint' },
-          element('p', { text: t('不现在重启也没关系，关闭应用时会自动换上新版。') }),
+          !needsPermission && element('p', { text: t('不现在重启也没关系，关闭应用时会自动换上新版。') }),
           element('p', { text: t('重启后会自动回到刚才正在读的页面。') })));
         actions.append(button(t('现在重启更新'), install, 'accent-outline update-install'), button(t('稍后再说'), close));
       } else if (phase === 'available') {
@@ -286,7 +309,8 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
   }
 
   function renderSlip() {
-    const { phase, release } = state;
+    const phase = displayPhase(state);
+    const { release } = state;
     const next = version(release.version);
     const md = pickLanguage(release.body, getLang());
     replace(slip, JSON.stringify([phase, next, md]), () => {
@@ -322,7 +346,7 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
     const rollback = state?.rolledBack;
     const code = state?.error?.code;
     const message = rollback ? t('v{0} 启动时遇到问题，已自动退回 v{1}，你的书架和笔记都完好无损。', version(rollback.failedVersion), version(rollback.restoredVersion))
-      : ['permission', 'readonly-volume'].includes(code) ? errorMessage(code, operation) : '';
+      : !permissionReady(state) && ['permission', 'readonly-volume'].includes(code) ? errorMessage(code, operation) : '';
     warning.hidden = !home() || !message || hiddenWarning === message;
     if (warning.hidden) return;
     replace(warning, message, () => [element('p', { className: 'update-error', text: message }),
@@ -352,26 +376,21 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
     if (!savingAuto) auto.checked = state?.autoDownload ?? true;
     $('#update-skipped').hidden = !state?.skippedVersion;
     $('#update-skipped-version').textContent = t('已跳过 v{0}', version(state?.skippedVersion));
-    $('#btn-update-details').hidden = quiet() || !state?.release || !['available', 'ready', 'downloading', 'verifying'].includes(state.phase);
+    $('#btn-update-details').hidden = !state?.release || !['available', 'ready', 'downloading', 'verifying'].includes(displayPhase(state));
   }
 
   function sync() {
-    if (quiet()) {
-      setPopover(false);
-      if (dialog.open) dialog.close();
-    }
     const wasFocused = entry.contains(document.activeElement);
     entry.hidden = !offered();
     if (entry.hidden) {
       setPopover(false);
-      if (wasFocused && !quiet()) $('#btn-settings').focus({ preventScroll: true });
+      if (wasFocused) $('#btn-settings').focus({ preventScroll: true });
     } else {
       const next = version(state.release.version);
       const active = downloading(state);
       const amount = state.phase === 'verifying' ? 100 : percent(state);
       const label = active ? t('下载中 {0}%', amount) : t('更新至 {0}', next);
       chip.setAttribute('aria-label', active ? label : t('有新版本 {0}，点击查看更新详情', next));
-      chip.setAttribute('aria-disabled', String(quiet()));
       chip.title = label;
       chip.querySelector('.update-arrow').textContent = active ? '↓' : '↑';
       chip.querySelector('.update-chip-text').textContent = active ? `${amount}%` : next;
@@ -391,25 +410,31 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
   function receive(next) {
     if (!next) return;
     const previous = state;
-    if (downloading(next) || (!previous && next.phase === 'error' && next.release && next.error?.code !== 'permission')) operation = 'download';
+    if (previous?.phase !== next.phase) clearImmediateNotice();
+    if (inFlight.has('installNow') || (previous?.phase === 'ready' && next.phase === 'error')) operation = 'install';
+    else if (downloading(next) || (!previous && next.phase === 'error' && next.release && next.error?.code !== 'permission')) operation = 'download';
     else if (next.phase !== 'error') operation = 'check';
     state = next;
     if (next.phase === 'idle' && next.manual && next.lastCheckAt) {
-      queueNotice(`latest:${next.lastCheckAt}`, t('已是最新版本'), [], 3200);
+      queueNotice(`latest:${next.lastCheckAt}`, t('已是最新版本'), [], { immediate: true, duration: 3200 });
     }
-    if (next.phase === 'error' && next.manual && (previous?.phase !== 'error' || previous?.error?.code !== next.error?.code)) {
-      queueNotice(null, errorMessage(next.error?.code, operation), errorActions());
+    const freshInstallError = inFlight.has('installNow') && !installErrorReported;
+    if (next.phase === 'error' && (next.manual || permissionReady(next))
+      && (freshInstallError || previous?.phase !== 'error' || previous.error?.code !== next.error?.code)) {
+      if (inFlight.has('installNow')) installErrorReported = true;
+      const message = permissionReady(next) ? t('安装包已就绪。再次重启更新时，请在系统提示中授权。') : errorMessage(next.error?.code, operation);
+      queueNotice(null, message, errorActions(), { immediate: next.manual });
     }
     if (next.justUpdated) {
       const updated = next.justUpdated;
       queueNotice(`updated:${updated.to}`, t('已更新到 Marginalia {0}', version(updated.to)),
-        [[t('查看本次变化'), trigger => openUpdate(trigger, updated)]], 6000);
+        [[t('查看本次变化'), trigger => openUpdate(trigger, updated)]], { duration: 6000 });
     }
     sync();
   }
 
   chip.onclick = () => {
-    if (quiet() || !offered()) return;
+    if (!offered()) return;
     if (pop.inert) {
       renderDetails(pop, 'update-pop-title', () => setPopover(false, { focus: true }));
       setPopover(true, { focus: true });
@@ -431,13 +456,16 @@ export function mountUpdater({ getResumeState, showDialog = openDialog } = {}) {
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
     launchNotes = null;
-    if (!quiet() && dialogTrigger !== document.body) {
+    if (dialogTrigger !== document.body) {
       const fallback = !entry.hidden ? chip : $('#btn-settings');
       (dialogTrigger?.isConnected && dialogTrigger.getClientRects().length ? dialogTrigger : fallback).focus({ preventScroll: true });
     }
     dialogTrigger = null;
   });
-  $('#btn-check-update').onclick = check;
+  $('#btn-check-update').onclick = event => {
+    openUpdate(event.currentTarget);
+    void check();
+  };
   $('#btn-clear-update-skip').onclick = () => request('clearSkipped', () => window.marginaliaApp?.updater?.clearSkipped?.());
   $('#btn-update-history').onclick = () => openExternal(releasesUrl);
   $('#btn-update-details').onclick = event => openUpdate(event.currentTarget);
