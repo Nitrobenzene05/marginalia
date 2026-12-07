@@ -45,7 +45,7 @@ test('Mac icon and dmg backgrounds exist at the right sizes', () => {
 test('GitHub Actions builds the dmgs on macOS', () => {
   assert.ok(existsSync(file('.github/workflows/mac.yml')));
   const yml = readFileSync(file('.github/workflows/mac.yml'), 'utf8');
-  assert.match(yml, /runs-on:\s*macos-14/);
+  assert.match(yml, /runs-on:\s*macos-15/);
   assert.match(yml, /npm ci/);
   assert.match(yml, /npm test/);
   assert.match(yml, /npm run dist:mac/);
