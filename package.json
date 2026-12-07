@@ -1,6 +1,6 @@
 {
   "name": "marginalia",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "type": "module",
   "description": "帮研究者读英文论文、学英文单词的桌面应用",
@@ -14,6 +14,7 @@
     "dist:mac": "electron-builder --mac --publish never"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "katex": "^0.19.1",
     "pdfjs-dist": "^4.10.38",
     "tough-cookie": "6.0.0"
@@ -75,6 +76,13 @@
             "arm64",
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
         }
       ],
       "icon": "build/icon-mac.png",
@@ -111,6 +119,14 @@
           "path": "/Applications"
         }
       ]
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Nitrobenzene05",
+        "repo": "marginalia",
+        "releaseType": "draft"
+      }
+    ]
   }
 }

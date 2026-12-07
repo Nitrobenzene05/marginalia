@@ -1,4 +1,4 @@
-// Spec: plans/20261207-v80-spec.md §4
+// Spec: plans/20261207-v80-spec.md §4, plans/20261207-v81-spec.md §4
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -12,11 +12,13 @@ function pngSize(rel) {
 }
 
 test('package.json builds split arm64 / x64 dmgs with ad-hoc signing', () => {
-  assert.equal(pkg.version, '0.8.0');
+  assert.equal(pkg.version, '0.8.1');
   assert.match(pkg.scripts['dist:mac'], /--mac/);
   assert.equal(pkg.scripts.dist, 'electron-builder --win');
   const mac = pkg.build.mac;
-  assert.deepEqual(mac.target, [{ target: 'dmg', arch: ['arm64', 'x64'] }]);
+  assert.deepEqual(mac.target, [{ target: 'dmg', arch: ['arm64', 'x64'] }, { target: 'zip', arch: ['arm64', 'x64'] }]);
+  assert.deepEqual(pkg.build.publish, [{ provider: 'github', owner: 'Nitrobenzene05', repo: 'marginalia', releaseType: 'draft' }]);
+  assert.ok(pkg.dependencies['electron-updater']);
   assert.equal(mac.identity, '-');
   assert.equal(mac.category, 'public.app-category.education');
   assert.equal(mac.icon, 'build/icon-mac.png');
@@ -42,14 +44,20 @@ test('Mac icon and dmg backgrounds exist at the right sizes', () => {
   for (const name of ['icon-mac.png', 'dmg-bg.png', 'dmg-bg@2x.png']) assert.match(ignore, new RegExp('!build/' + name.replace(/[.@]/g, '\\$&')));
 });
 
-test('GitHub Actions builds the dmgs on macOS', () => {
-  assert.ok(existsSync(file('.github/workflows/mac.yml')));
-  const yml = readFileSync(file('.github/workflows/mac.yml'), 'utf8');
+test('one release workflow builds Windows and macOS and drafts the release', () => {
+  assert.ok(!existsSync(file('.github/workflows/mac.yml')), 'mac.yml is replaced by release.yml');
+  const yml = readFileSync(file('.github/workflows/release.yml'), 'utf8');
+  assert.match(yml, /tags:[\s\S]*'v\*'/);
   assert.match(yml, /runs-on:\s*macos-15/);
+  assert.match(yml, /runs-on:\s*windows-latest/);
+  assert.match(yml, /node-version:\s*26/);
   assert.match(yml, /npm ci/);
   assert.match(yml, /npm test/);
-  assert.match(yml, /npm run dist:mac/);
   assert.match(yml, /CSC_IDENTITY_AUTO_DISCOVERY/);
-  assert.match(yml, /actions\/upload-artifact@v4/);
-  assert.match(yml, /release\/\*\.dmg/);
+  assert.match(yml, /GOOGLE_CLIENT_JSON/);
+  assert.match(yml, /latest-mac\.yml/);
+  assert.match(yml, /latest\.yml/);
+  assert.match(yml, /SHA256SUMS\.txt/);
+  assert.match(yml, /--draft/);
+  assert.match(yml, /contents:\s*write/);
 });
