@@ -1,0 +1,21 @@
+{
+  "task": "tasks/mac-build.md",
+  "status": "partial",
+  "files_changed": [
+    "package.json",
+    ".gitignore",
+    "scripts/make-icon.mjs",
+    "scripts/make-dmg-bg.mjs",
+    "build/icon-mac.png",
+    "build/dmg-bg.png",
+    "build/dmg-bg@2x.png",
+    ".github/workflows/mac.yml",
+    "receipts/mac-build.json"
+  ],
+  "tests": {
+    "command": "node --test tests/mac-build.test.mjs; npm run dist",
+    "passed": true,
+    "summary": "mac-build 测试 4/4 通过。Windows 在短路径临时副本执行原 dist 脚本并成功构建，已将 137763974 字节的安装包复制到 release/Marginalia-Setup-0.8.0.exe。"
+  },
+  "notes": "两条指定的 npx electron 命令均已尝试。此 Windows 沙箱的 AppContainer 阻止 Electron 离屏启动，三张 PNG 由本机无头 Chrome 使用脚本生成的同一份 SVG 导出。三张图已核对尺寸，12px 双语文字在渐变深端的标称对比度为 5.73:1。原 build/icon.png 经 SHA-256 核对一致。macOS 构建、ad-hoc 签名和 Finder 实际效果待 GitHub Actions 与 macOS 实机验证。"
+}

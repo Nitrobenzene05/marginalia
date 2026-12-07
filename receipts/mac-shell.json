@@ -1,0 +1,15 @@
+{
+  "task": "tasks/mac-shell.md",
+  "status": "partial",
+  "files_changed": [
+    "electron/main.mjs",
+    "electron/menu.mjs",
+    "electron/preload.cjs"
+  ],
+  "tests": {
+    "command": "node --test tests/mac-menu.test.mjs; npm test; NODE_OPTIONS=--no-experimental-global-navigator npm test; npx electron .",
+    "passed": false,
+    "summary": "菜单测试 7/7 通过。原样 npm test 为 273/283，analysis、bookshelf、llm 的同样 10 项失败在改动前的 HEAD 上复现，原因是 Windows 上 Node 26 的全局 navigator 报告日文区域设置。仅在验证命令中设置 NODE_OPTIONS=--no-experimental-global-navigator 后，npm test 283/283 全过。主进程与 preload 模拟验证通过，覆盖 Windows 中日文菜单和初始窗口选项与 HEAD 逐项比对、关窗退出，以及 macOS PDF 冷启动和重载队列、关窗重开、主题、全屏与退出。Windows 实启在改动前后都被 Electron 的 AppContainer 安装目录 ACL 检查终止，原生窗口及菜单未核验。"
+  },
+  "notes": "macOS 在 whenReady 之前注册 open-file。按到达顺序校验 .pdf 扩展名和 60 MiB 上限，读取为 Uint8Array，冷启动时在主进程排队。等待当前页面发 ready-for-files 后按顺序发 open-pdf，页面重载或关窗后重新等待，服务就绪时无窗可重建。窗口底色保存在 path.join(app.getPath('userData'), 'window.json')，macOS 通常是 ~/Library/Application Support/Marginalia/window.json，Windows 通常是 %APPDATA%\\Marginalia\\window.json。Windows 首次仍用 #ECE3D0，macOS 首次按系统外观选底色。原生 macOS 行为仅做模拟验收。"
+}

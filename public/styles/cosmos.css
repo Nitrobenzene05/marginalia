@@ -113,6 +113,16 @@
 #review :is(.rv-hud-bl, .rv-hud-br) { bottom: var(--rv-hud-inset); }
 #review :is(.rv-hud-tl, .rv-hud-bl) { left: var(--rv-hud-inset); }
 #review :is(.rv-hud-tr, .rv-hud-br) { right: var(--rv-hud-inset); text-align: right; }
+html.is-mac-app:not(.is-fullscreen) #review .rv-hud-tl { top: var(--topbar-h); }
+html.is-mac-app:not(.is-fullscreen) #review .review-top::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 44px;
+  pointer-events: auto;
+  -webkit-app-region: drag;
+}
+html.is-mac-app #review .rv-hud-tr button { -webkit-app-region: no-drag; }
 #review .rv-hud-tl span { letter-spacing: .10em; }
 #review .rv-hud-tl h2 { color: var(--title); font: var(--text-xl) var(--font-title); }
 #review .rv-hud-tr button {

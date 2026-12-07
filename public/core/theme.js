@@ -12,10 +12,15 @@ let preference;
 let system;
 
 function setResolvedTheme() {
+  if (!globalThis.document) return;
   const id = currentTheme();
-  if (globalThis.document) {
-    document.documentElement.dataset.theme = id === 'auto' ? (system?.matches ? 'obsidian' : 'lumen') : id;
-  }
+  const resolved = id === 'auto' ? (system?.matches ? 'obsidian' : 'lumen') : id;
+  document.documentElement.dataset.theme = resolved;
+  if (!document.body || !globalThis.marginaliaApp?.setTheme) return;
+  const rgb = getComputedStyle(document.body).backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+  if (!rgb) return;
+  const background = '#' + rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, '0')).join('');
+  globalThis.marginaliaApp?.setTheme?.({ dark: resolved !== 'lumen', background });
 }
 
 /** Return the saved preference, including "auto". The root holds the resolved palette. */

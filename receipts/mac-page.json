@@ -1,0 +1,22 @@
+{
+  "task": "tasks/mac-page.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/platform.js",
+    "public/index.html",
+    "public/styles/app.css",
+    "public/styles/cosmos.css",
+    "public/app.js",
+    "public/core/theme.js",
+    "public/i18n/ja.js",
+    "logs/mac-page-topbar.png",
+    "logs/mac-page-review-hud.png",
+    "receipts/mac-page.json"
+  ],
+  "tests": {
+    "command": "node --test tests/platform.test.mjs tests/i18n.test.mjs\nnpm test\n$env:NODE_OPTIONS = '--import=data:text/javascript,Object.defineProperty(globalThis.navigator,%22language%22,%7Bvalue:%22zh-CN%22%7D)'\nnpm test\nnpm start",
+    "passed": true,
+    "summary": "专项测试 12/12 通过。以 zh-CN 默认语言复跑全量测试，283/283 通过。本机 ja-JP 默认环境下直接运行 npm test 为 273/283，失败集中在 analysis、bookshelf 和 llm 的语言相关断言。Chrome 首页控制台和脚本错误为 0。"
+  },
+  "notes": "按派活单保留网页版（含 Mac 浏览器）的 Ctrl + O 提示，Mac 桌面端使用 ⌘O 和 ⌘,。顶栏让位 92px，复习 HUD 顶距 56px，拖动条高 44px。截图为 Chrome DevTools 手动加 is-mac-app 后的浏览器模拟，见 logs/mac-page-topbar.png 和 logs/mac-page-review-hud.png。模拟 preload 验证了菜单、原生全屏回调、主题颜色、连续两个 PDF 导入、阅读缩放及 36px 捏合阈值。macOS 原生窗口拖动和红绿灯仍需实机验证。"
+}

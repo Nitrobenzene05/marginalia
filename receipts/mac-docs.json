@@ -1,0 +1,15 @@
+{
+  "task": "tasks/mac-docs.md",
+  "status": "done",
+  "files_changed": [
+    "folder-sync.mjs",
+    "README.md",
+    "README.ja.md"
+  ],
+  "tests": {
+    "command": "node --test tests/folder-sync.test.mjs",
+    "passed": true,
+    "summary": "8 项全部通过。额外模拟验证通过：Windows 网盘探测顺序、繁体中文 Google Drive 子目录、Windows 和 macOS 的相对路径报错。"
+  },
+  "notes": "已核对 electron/main.mjs、public/core/store.js 和 google.mjs。书架与收藏词存在本机 IndexedDB。桌面端通过 app.getPath('userData') 拼接 data 目录，因此 macOS 默认位置为 ~/Library/Application Support/Marginalia/data/。Google 登录令牌和自填客户端密钥在系统加密可用时通过 safeStorage 加密，系统加密不可用时以明文保存。两版 README 已写明此条件。按设计文案的意图，终端命令限定为只移除 com.apple.quarantine 属性。验证在 Windows 上运行，macOS 安装流程未做真机验证。"
+}

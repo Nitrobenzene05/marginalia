@@ -57,7 +57,13 @@ export async function cloudFolders({ env = process.env, home = homedir(), platfo
       const cloud = path.join(home, 'Library', 'CloudStorage');
       for (const entry of await fs.promises.readdir(cloud)) {
         if (entry.startsWith('GoogleDrive-')) {
-          for (const name of ['My Drive', '我的云端硬盘']) await add('Google 云端硬盘', path.join(cloud, entry, name));
+          for (const name of ['My Drive', '我的云端硬盘', 'マイドライブ', '我的雲端硬碟']) {
+            await add('Google 云端硬盘', path.join(cloud, entry, name));
+          }
+        } else if (entry.startsWith('OneDrive-')) {
+          await add('OneDrive', path.join(cloud, entry));
+        } else if (entry === 'Dropbox') {
+          await add('Dropbox', path.join(cloud, entry));
         }
       }
     } catch { /* no CloudStorage folder */ }
@@ -105,7 +111,10 @@ export function createFolderSyncHandler({ dataDir = process.env.MARGINALIA_DATA 
     catch (error) { if (error instanceof FolderError) throw error; throw new FolderError(400, '请求体不是有效的 JSON'); }
     const next = typeof value?.folder === 'string' ? value.folder.trim() : '';
     if (!next) { await saveConfig(null); return status(); }
-    if (!path.isAbsolute(next)) throw new FolderError(400, '请填写完整的文件夹路径，例如 G:\\我的云端硬盘\\Marginalia');
+    if (!path.isAbsolute(next)) {
+      const example = process.platform === 'darwin' ? '/Users/你的名字/Dropbox/Marginalia' : 'G:\\我的云端硬盘\\Marginalia';
+      throw new FolderError(400, `请填写完整的文件夹路径，例如 ${example}`);
+    }
     const dir = path.resolve(next);
     if (value.create) {
       try { await fs.promises.mkdir(dir, { recursive: true }); }

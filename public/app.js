@@ -22,6 +22,7 @@ import { splitTex, renderTex, applyMathPatches, mathToPlain } from './core/math.
 import { plainTex } from './core/texplain.js';
 import { ANALYSIS_VERSION, blockIndex, locateQuote } from './core/analysis.js';
 import { applyTheme, currentTheme } from './core/theme.js';
+import { isMacApp, isMacUA, shortcutLabel, PINCH_STEP } from './core/platform.js';
 import { setFlowMode } from './core/flow-modes.js';
 import { openLangDial, showLangVeil } from './core/lang-dial.js';
 import { mountCosmos } from './core/cosmos.js';
@@ -371,6 +372,14 @@ async function boot() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && syncBackend() === 'folder') scheduleSync(800);
   });
+  // The native queue can deliver several PDFs at once. Import after the library is ready, one file at a time.
+  if (window.marginaliaApp?.onOpenPdf) {
+    let pendingPdf = Promise.resolve();
+    window.marginaliaApp?.onOpenPdf?.(({ name, bytes }) => {
+      pendingPdf = pendingPdf.then(() => importFile(new File([bytes], name, { type: 'application/pdf' }))).catch(console.error);
+    });
+    window.marginaliaApp?.readyForFiles?.();
+  }
 }
 
 let homeArt = null;
@@ -422,6 +431,9 @@ function bindChrome() {
   bindReaderSurfaces();
   $('#btn-import').onclick = openImport;
   $('#btn-settings').onclick = openSettings;
+  const macApp = isMacApp();
+  $('#btn-import').title = shortcutLabel('O', { mac: macApp });
+  if (macApp && isMacUA()) $('#btn-settings').title = shortcutLabel(',');
   $('#btn-home-import').onclick = openImport;
   $('#btn-shelf').onclick = openShelf;
   $('#btn-search').onclick = () => { if ($('#search').hidden) openSearch(); };
@@ -464,6 +476,16 @@ function bindChrome() {
     $('#web-entry').hidden = false;
     $('#btn-open-web').onclick = () => window.marginaliaApp.openWebVersion();
   }
+  window.marginaliaApp?.onMenuAction?.(action => {
+    if (action === 'open-import') openImport();
+    else if (action === 'open-settings') openSettings();
+    else if (state.paper) {
+      if (action === 'zoom-in') stepReadingZoom(state.view, 1);
+      else if (action === 'zoom-out') stepReadingZoom(state.view, -1);
+      else if (action === 'zoom-reset') setReadingZoom(state.view, 1);
+    }
+  });
+  window.marginaliaApp?.onFullscreenChange?.(on => document.documentElement.classList.toggle('is-fullscreen', on));
   $$('.import-tabs button').forEach(b => b.onclick = () => switchImportTab(b.dataset.itab));
   $('.import-tabs').addEventListener('keydown', e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -623,6 +645,7 @@ function onKey(e) {
     if (highlightState.focus) { e.preventDefault(); setHighlightFocus(null); return; }
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); openImport(); return; }
+  if (e.metaKey && e.key === ',') { e.preventDefault(); openSettings(); return; }
   if (typing || e.isComposing || e.defaultPrevented) return;
   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !$('#empty').hidden) {
     e.preventDefault(); $('#shelf-query').focus(); return;
@@ -2655,7 +2678,7 @@ $('#flow-zoom').append(flowZoomBar, flowSeg, bookFind);
 updateFlowModeControls();
 $('#flow').style.setProperty('--reading-scale', flowZoom.value);
 
-// Touchpad pinches arrive as many small ctrl+wheel events: step once per ~60px.
+// Touchpad pinches arrive as many small ctrl+wheel events. Accumulate them before zooming.
 function onReadingZoomShortcut(event) {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || !state.paper) return;
   if ($('dialog[open]') || !$('#review').hidden) return;
@@ -2669,7 +2692,8 @@ function onReadingZoomShortcut(event) {
     zoomWheelAcc += event.deltaY * (unit === 1 ? 30 : unit === 2 ? innerHeight : 1);
     event.preventDefault();
     event.stopPropagation();
-    if (Math.abs(zoomWheelAcc) < 60) return;
+    const step = isMacUA() ? PINCH_STEP.mac : PINCH_STEP.other;
+    if (Math.abs(zoomWheelAcc) < step) return;
     direction = -Math.sign(zoomWheelAcc);
     zoomWheelAcc = 0;
   } else {
@@ -6460,7 +6484,11 @@ function folderBlock() {
     e.preventDefault();
     useSyncFolder($('#folder-path').value.trim(), { create: true });
   } },
-    h('input', { id: 'folder-path', class: 'input', placeholder: t('例如 G:\\我的云端硬盘\\Marginalia'), 'aria-label': t('同步文件夹路径') }),
+    h('input', {
+      id: 'folder-path', class: 'input',
+      placeholder: isMacUA() ? t('例如 ~/Library/CloudStorage/Dropbox/Marginalia') : t('例如 G:\\我的云端硬盘\\Marginalia'),
+      'aria-label': t('同步文件夹路径'),
+    }),
     h('button', { class: 'btn primary', type: 'submit' }, t('使用')));
   return h('section', { class: 'folder-sync' }, kicker,
     h('h3', {}, t('用网盘文件夹同步')),

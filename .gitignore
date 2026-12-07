@@ -15,3 +15,8 @@ build/google-client.json
 
 # promo video workspace (local paths, rendered media)
 promo/
+
+# macOS packaging assets
+!build/icon-mac.png
+!build/dmg-bg.png
+!build/dmg-bg@2x.png

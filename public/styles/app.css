@@ -22,6 +22,10 @@ body { background: var(--bg); }
   padding: 0 var(--space-4);
   background: transparent;
 }
+html.is-mac-app:not(.is-fullscreen) .topbar { padding-left: 92px; }
+html.is-mac-app .topbar { -webkit-app-region: drag; }
+html.is-mac-app .topbar :is(button, a, input, select, .seg, .theme-entry, .top-account),
+html.is-mac-app :is(#theme-pop, #account-pop) { -webkit-app-region: no-drag; }
 .brand { display: flex; align-items: baseline; gap: var(--space-2); margin-right: var(--space-4); }
 .brand-mark { font: 300 var(--text-xs)/1 var(--font-display); color: var(--title); letter-spacing: .24em; }
 .brand-sub { font: var(--text-body)/1 var(--font-title); color: var(--title); }
@@ -953,4 +957,9 @@ body.reading .topbar { background: var(--topbar-glass); backdrop-filter: blur(14
   .brand-mark { display: none; }
   .brand { margin-right: var(--space-2); }
   .top-nav .nav-btn { padding-inline: var(--space-2); }
+}
+@media (max-width: 1256px) {
+  html.is-mac-app:not(.is-fullscreen) .topbar .brand-mark { display: none; }
+  html.is-mac-app:not(.is-fullscreen) .topbar .brand { margin-right: var(--space-2); }
+  html.is-mac-app:not(.is-fullscreen) .topbar .top-nav .nav-btn { padding-inline: var(--space-2); }
 }
