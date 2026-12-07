@@ -117,7 +117,8 @@ html.is-mac-app:not(.is-fullscreen) #review .rv-hud-tl { top: var(--topbar-h); }
 html.is-mac-app:not(.is-fullscreen) #review .review-top::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto;
+  /* Stops short of the close button on the right so its edge is never a drag target. */
+  inset: 0 calc(var(--rv-hud-inset) + 120px) auto 0;
   height: 44px;
   pointer-events: auto;
   -webkit-app-region: drag;

@@ -16,7 +16,7 @@
 - 実行環境を同梱しているため、Node.js を別途インストールする必要はありません。
 - 起動すると「書庫」ホーム画面が開きます。左側に「続きを読む」、右側に Google アカウントカードと「ブラウザでWeb版を開く」が配置されています。Web 版はデスクトップアプリと同じローカル書棚を参照し、アプリ起動中のみ利用できます。
 
-### macOS へのインストール
+### macOS
 
 [GitHub Releases](https://github.com/Nitrobenzene05/marginalia/releases/latest) からお使いの Mac に合う `.dmg` をダウンロードしてください。
 
