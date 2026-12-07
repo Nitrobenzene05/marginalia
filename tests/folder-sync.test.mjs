@@ -91,6 +91,22 @@ test('cloudFolders finds drive folders that exist and suggests a Marginalia subf
   assert.equal(found[1].folder, path.join(home, 'Dropbox', 'Marginalia'));
 });
 
+// Spec: plans/20261207-v80-spec.md §5
+test('cloudFolders on macOS finds Google Drive, OneDrive and Dropbox under ~/Library/CloudStorage', async () => {
+  const home = path.join(root, 'machome');
+  const cloud = path.join(home, 'Library', 'CloudStorage');
+  await mkdir(path.join(cloud, 'GoogleDrive-me@example.com', 'マイドライブ'), { recursive: true });
+  await mkdir(path.join(cloud, 'OneDrive-Personal'), { recursive: true });
+  await mkdir(path.join(cloud, 'Dropbox'), { recursive: true });
+  const found = await cloudFolders({ env: {}, home, platform: 'darwin' });
+  const roots = found.map(f => f.root);
+  assert.ok(roots.includes(path.join(cloud, 'GoogleDrive-me@example.com', 'マイドライブ')));
+  assert.ok(roots.includes(path.join(cloud, 'OneDrive-Personal')));
+  assert.ok(roots.includes(path.join(cloud, 'Dropbox')));
+  assert.equal(found.find(f => f.root.endsWith('Dropbox')).label, 'Dropbox');
+  assert.equal(found.find(f => f.root.endsWith('OneDrive-Personal')).label, 'OneDrive');
+});
+
 test('folderSettings leaves the API key out unless allowed', () => {
   const record = { updatedAt: 3, data: { llm: { at: 3, value: { base: 'b', model: 'm', key: 'secret', syncKey: true } }, interests: { at: 1, value: [] } } };
   const safe = folderSettings(record, false);
