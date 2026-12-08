@@ -1,0 +1,11 @@
+{
+  "task": "tasks/v83-whats-new.md",
+  "status": "partial",
+  "files_changed": ["electron/updater.mjs", "public/core/updater-ui.js"],
+  "tests": {
+    "command": "NODE_OPTIONS=--no-experimental-global-navigator node --test tests/updater.test.mjs && NODE_OPTIONS=--no-experimental-global-navigator npm test",
+    "passed": false,
+    "summary": "updater 8/8 通过。npm test 295/298 通过，2 项 themes 的 ginkgo 用例失败，1 项 i18n 覆盖检查等待以下两个日文词条。在内存中补入建议词条后，i18n 7/7 通过。模拟启动验证通过，覆盖目录识别、补正文和网址、离线静默回退、下次启动不再提示及回滚优先。"
+  },
+  "notes": "窗口与本地服务就绪后，markBootReady 对已有升级通知且缺正文的情况异步发起一次 GitHub 当前版本 tag 请求。请求成功后推送正文和发布页地址，已打开的弹窗也会刷新。请求失败时保留升级 toast，弹窗显示「在 GitHub 上查看本次变化」链接，打开已有发布地址或 GitHub Releases 列表。来源版本未知时省略来源行。请 Claude 补上 public/i18n/ja.js 的两个词条：从 {0} 升级 → {0} からアップデート、在 GitHub 上查看本次变化 → GitHub で今回の変更を見る。"
+}

@@ -1,0 +1,19 @@
+{
+  "task": "tasks/v83-no-masonry.md",
+  "status": "done",
+  "files_changed": [
+    "public/core/flow-modes.js",
+    "public/app.js",
+    "public/styles/flowmodes.css",
+    "public/i18n/ja.js",
+    "README.md",
+    "README.ja.md",
+    "logs/v83-flowmodes.png"
+  ],
+  "tests": {
+    "command": "$env:NODE_OPTIONS='--no-experimental-global-navigator'; node --test tests/flow-modes.test.mjs; npm.cmd test",
+    "passed": true,
+    "summary": "专项 2/2 通过。全量 288/291 通过，npm test 退出码为 1。失败仅为 themes.test.mjs 的两条 ginkgo 断言与 updater.test.mjs，符合派活单的验收例外。使用隔离的无头 Chrome 和合成论文，实测旧版式迁移、两个版式按钮和双向切换。"
+  },
+  "notes": "删除 masonryGroups、domBlock、mountMasonry 及其内部函数 flushProse、flushSection、wrap、relayout、schedule、scheduleResize、destroy。app.js 第 2356 行的 observeSections 在第 2369 行直接观察章节；第 2461–2467 行仅保留两种版式，在初始化时将已存但无效的版式统一改写为 continuous，缺省值以及连续和翻书的已存值沿用原逻辑；refreshHighlightRanges 在第 3850 行前移除了瀑布卡片着色。CSS 保留翻书、连续和注释徽章的共同声明。截图使用隔离浏览器的合成论文，文件位于 Git 忽略的 logs/。"
+}

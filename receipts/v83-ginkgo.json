@@ -1,0 +1,27 @@
+{
+  "task": "tasks/v83-ginkgo.md",
+  "status": "done",
+  "files_changed": [
+    "public/app.js",
+    "public/core/ginkgo.js",
+    "public/core/theme.js",
+    "public/i18n/ja.js",
+    "public/index.html",
+    "public/styles/ginkgo.css",
+    "public/styles/themes.css",
+    "tests/themes.test.mjs",
+    "logs/v83-ginkgo-home.png",
+    "logs/v83-ginkgo-reduced.png",
+    "logs/v83-ginkgo-mobile.png",
+    "logs/v83-ginkgo-reader.png",
+    "logs/v83-ginkgo-theme-pop.png",
+    "logs/v83-ginkgo-settings.png",
+    "logs/v83-ginkgo-theme-pop-ja.png"
+  ],
+  "tests": {
+    "command": "NODE_OPTIONS=--no-experimental-global-navigator node --test tests/themes.test.mjs && NODE_OPTIONS=--no-experimental-global-navigator npm test",
+    "passed": true,
+    "summary": "银杏主题测试 8/8，完整套件 298/298（含 updater）。逐项比对 Gemini 调色表，61 项原值一致。本地 Chrome 用仓库两篇 PDF 实测双语弹层、设置、7/5/3 片响应式、应用和系统减少动画、阅读与复习暂停、窗口失焦和回焦，以及 1280px 门槛、原版 PDF 和翻书模式。浅色消息通过桌面桥接桩验证，得到 dark: false 与 #f4efe3。七张 PNG 已检查。"
+  },
+  "notes": "减少动画读取应用现有的根节点 data-reduce-motion 和系统 prefers-reduced-motion: reduce。任一启用即关闭飘落和摆动，留桌面 5 片、窄屏 4 片静叶。阅读、复习和文档隐藏沿用现有 reading、#review 与 scene-paused 状态，另用窗口 focus/blur 补足可见但失焦的情况。两层动画暂停后淡出并隐藏。三种叶片连共享渐变的 SVG 定义为 UTF-8 3481 字节，样张的迷你叶解码后 602 字节，合计 4083 字节。飘落用 29s 替代方案误列为质数的 27s。修复现有主题断言中误写的退格字符，按更新单回执补齐触发全量 i18n 测试失败的两条日译。七张截图采用本地 Chrome，Electron 原生窗口未实测。logs/ 由仓库忽略，PNG 位于共享工作区。"
+}

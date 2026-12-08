@@ -24,7 +24,7 @@
       let theme;
       try { theme = localStorage.getItem('marginalia.theme'); } catch {}
       if (theme === 'auto') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'obsidian' : 'lumen';
-      document.documentElement.dataset.theme = ['lumen', 'obsidian', 'pine', 'walnut'].includes(theme) ? theme : 'lumen';
+      document.documentElement.dataset.theme = ['lumen', 'obsidian', 'pine', 'walnut', 'ginkgo'].includes(theme) ? theme : 'lumen';
     })();
   </script>
   <link rel="stylesheet" href="/styles/fonts.css">
@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="/styles/app.css">
   <link rel="stylesheet" href="/styles/motion.css">
   <link rel="stylesheet" href="/styles/shelf.css">
+  <link rel="stylesheet" href="/styles/ginkgo.css">
   <link rel="stylesheet" href="/vendor/katex/katex.min.css">
   <link rel="stylesheet" href="/styles/cosmos.css">
   <link rel="stylesheet" href="/styles/flowmodes.css">
@@ -59,6 +60,51 @@
     </div>
     <div class="scene-glow"></div>
     <div class="scene-grain"></div>
+    <svg width="0" height="0" focusable="false">
+      <defs>
+        <radialGradient id="ginkgo-lamina" cx=".49" cy=".96" r=".97">
+          <stop stop-color="var(--ginkgo-gold-base)"/>
+          <stop offset=".65" stop-color="var(--ginkgo-gold-mid)"/>
+          <stop offset="1" stop-color="var(--ginkgo-gold-light)"/>
+        </radialGradient>
+        <linearGradient id="ginkgo-petiole" x2="0" y2="1">
+          <stop stop-color="#C99528"/>
+          <stop offset="1" stop-color="var(--ginkgo-stem)"/>
+        </linearGradient>
+        <linearGradient id="ginkgo-ribs" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="64" y2="5">
+          <stop stop-color="var(--ginkgo-vein)" stop-opacity=".36"/>
+          <stop offset=".65" stop-color="var(--ginkgo-vein)" stop-opacity=".29"/>
+          <stop offset="1" stop-color="var(--ginkgo-vein)" stop-opacity=".08"/>
+        </linearGradient>
+        <symbol id="ginkgo-cleft" viewBox="0 0 100 100">
+          <path fill="url(#ginkgo-petiole)" d="M48 57Q50 79 36 95Q36 98 39 97Q53 79 50 57Z"/>
+          <path fill="url(#ginkgo-lamina)" d="M49 63C34 57 11 47 4 33C-1 25 6 20 13 17C20 14 24 8 32 9C39 8 42 10 44 17C45 21 47 25 49 24C51 20 52 9 60 8C67 5 75 10 81 13C89 14 94 20 97 26C100 40 70 57 49 63Z"/>
+          <path fill="#FFF7D1" opacity=".22" d="M49 63C65 49 72 36 69 24Q67 14 60 8C67 5 75 10 81 13Q93 15 97 26C100 40 70 57 49 63Z"/>
+          <path fill="none" stroke="url(#ginkgo-ribs)" stroke-width=".65" stroke-linecap="round" d="M49 62Q25 46 17 33Q12 28 9 26M17 33Q13 26 16 20M49 62Q32 44 29 30L23 16M29 30Q30 20 33 13M49 62Q41 43 39 30L37 16M39 30Q42 24 44 22M49 62Q54 44 58 31L61 12M58 31Q64 21 69 14M49 62Q67 46 73 32L76 16M73 32Q82 25 86 21M49 62Q78 49 83 39L90 28M83 39Q89 37 94 32"/>
+        </symbol>
+        <symbol id="ginkgo-fan" viewBox="0 0 100 100">
+          <path fill="url(#ginkgo-petiole)" d="M57 57Q53 79 62 94Q65 97 66 94Q56 76 59 57Z"/>
+          <path fill="url(#ginkgo-lamina)" d="M58 63C45 55 11 52 4 35C-1 25 8 19 16 17C25 13 32 8 42 9C51 8 58 10 64 11C69 12 72 8 79 9C89 9 95 13 98 19C100 28 92 37 83 44C75 51 66 55 58 63Z"/>
+          <path fill="#FFF7D1" opacity=".22" d="M58 63C45 55 11 52 4 35C-1 25 8 19 16 17C25 13 32 8 42 9C30 20 30 33 40 46Q47 55 58 63Z"/>
+          <path fill="none" stroke="url(#ginkgo-ribs)" stroke-width=".65" stroke-linecap="round" d="M58 62Q29 49 22 40L10 28M22 40Q21 29 17 23M58 62Q39 46 33 32L26 18M33 32Q35 21 33 16M58 62Q49 47 46 32L42 13M46 32Q49 22 51 14M58 62Q56 42 60 31L60 15M60 31Q66 23 69 15M58 62Q69 45 76 32L79 14M76 32Q84 24 88 17M58 62Q77 47 85 36L95 25M85 36Q88 30 90 23"/>
+        </symbol>
+        <symbol id="ginkgo-turn" viewBox="0 0 100 100">
+          <path fill="url(#ginkgo-petiole)" d="M56 56Q63 81 50 96Q49 100 53 97Q66 81 58 56Z"/>
+          <path fill="url(#ginkgo-lamina)" d="M57 61C48 52 20 36 20 22C19 15 23 12 28 12C34 6 41 8 46 12C49 13 51 17 55 19C60 17 60 12 68 14C76 13 83 18 85 25C88 37 69 49 57 61Z"/>
+          <path fill="#FFF7D1" opacity=".22" d="M57 61C55 48 66 37 66 28Q66 20 61 17Q64 12 68 14C76 13 83 18 85 25C88 37 69 49 57 61Z"/>
+          <path fill="none" stroke="url(#ginkgo-ribs)" stroke-width=".65" stroke-linecap="round" d="M57 60Q39 42 33 32L24 21M33 32Q29 22 31 16M57 60Q48 45 43 30L38 13M43 30Q45 23 44 17M57 60Q52 45 52 32L50 20M52 32Q57 26 59 21M57 60Q62 44 66 34L68 18M66 34Q73 29 75 21M57 60Q68 47 74 38L81 26M74 38Q80 35 82 31"/>
+        </symbol>
+      </defs>
+    </svg>
+    <div class="scene-ginkgo">
+      <div class="ginkgo-drift"><svg focusable="false"><use href="#ginkgo-cleft"/></svg></div>
+      <div class="ginkgo-drift"><svg focusable="false"><use href="#ginkgo-fan"/></svg></div>
+      <div class="ginkgo-drift"><svg focusable="false"><use href="#ginkgo-turn"/></svg></div>
+      <div class="ginkgo-drift"><svg focusable="false"><use href="#ginkgo-fan"/></svg></div>
+      <div class="ginkgo-drift"><svg focusable="false"><use href="#ginkgo-cleft"/></svg></div>
+      <div class="ginkgo-drift"><svg focusable="false"><use href="#ginkgo-turn"/></svg></div>
+      <div class="ginkgo-drift"><svg focusable="false"><use href="#ginkgo-fan"/></svg></div>
+    </div>
   </div>
   <header class="topbar">
     <button class="brand" id="btn-home" title="回到书库"><span class="brand-mark">MARGINALIA</span><span class="brand-sub">页边</span></button>
@@ -101,6 +147,9 @@
           </button>
           <button type="button" class="theme-sample" data-theme-value="walnut" aria-pressed="false">
             <span class="theme-paper" aria-hidden="true"></span><strong>褐卷</strong><small>棕色纸面、白字</small>
+          </button>
+          <button type="button" class="theme-sample" data-theme-value="ginkgo" aria-pressed="false">
+            <span class="theme-paper" aria-hidden="true"></span><strong>银杏</strong><small>暖白纸面、蓝字金叶</small>
           </button>
         </div>
       </section>
@@ -160,13 +209,23 @@
             </div>
             <div id="shelf-folder-edit"></div>
             <p id="shelf-match-status" class="shelf-match-status" role="status"></p>
-            <div id="shelf-rows" role="grid" aria-label="书脊"></div>
+            <div class="shelf-cabinet">
+              <div id="shelf-rows" role="grid" aria-label="书脊"></div>
+              <div class="ginkgo-shelf" aria-hidden="true">
+                <svg focusable="false"><use href="#ginkgo-turn"/></svg>
+                <svg focusable="false"><use href="#ginkgo-cleft"/></svg>
+              </div>
+            </div>
           </section>
           <section class="home-main home-recs" aria-label="为你推荐" id="home-recs" tabindex="-1"></section>
         </div>
       </div>
       <section id="search" class="search-page" aria-label="找论文" hidden></section>
       <article id="flow" class="sheet manuscript" lang="en" tabindex="-1" hidden></article>
+      <div class="ginkgo-reader" aria-hidden="true">
+        <svg focusable="false"><use href="#ginkgo-fan"/></svg>
+        <svg focusable="false"><use href="#ginkgo-turn"/></svg>
+      </div>
       <div id="pdfview" class="pdfview" hidden></div>
     </section>
 
@@ -264,6 +323,7 @@
         <label class="theme-option"><input type="radio" name="theme" value="obsidian"> <span>墨夜<small>黑底白字</small></span></label>
         <label class="theme-option"><input type="radio" name="theme" value="pine"> <span>松烟<small>墨绿纸面、黄白字</small></span></label>
         <label class="theme-option"><input type="radio" name="theme" value="walnut"> <span>褐卷<small>棕色纸面、白字</small></span></label>
+        <label class="theme-option"><input type="radio" name="theme" value="ginkgo"> <span>银杏<small>暖白纸面、蓝字金叶</small></span></label>
         <label class="theme-option"><input type="radio" name="theme" value="auto"> <span>跟随系统</span></label>
       </fieldset>
       <fieldset class="group" id="google-group" disabled>

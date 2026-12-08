@@ -1,4 +1,4 @@
-name: Build and draft release
+name: Build and release
 
 on:
   push:
@@ -84,6 +84,13 @@ jobs:
     concurrency:
       group: release-${{ github.ref }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: src
+          sparse-checkout: |
+            release-notes
+            package.json
       - uses: actions/download-artifact@v4
         with:
           name: Marginalia-mac
@@ -100,16 +107,27 @@ jobs:
           test -f latest-mac.yml
           shopt -s failglob
           sha256sum -- *.exe *.dmg *.zip > SHA256SUMS.txt
-      - name: Create draft release
+      - name: Create release (published when release notes exist, otherwise a draft)
         working-directory: release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          version=$(node -p "require('../src/package.json').version")
+          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version."
+            exit 1
+          fi
+          notes="../src/release-notes/$GITHUB_REF_NAME.md"
           release_exists=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" |
             jq -s --arg tag "$GITHUB_REF_NAME" 'flatten | any(.tag_name == $tag)')
           if [[ "$release_exists" == true ]]; then
             echo "::error::A release already exists for $GITHUB_REF_NAME. Check that release before retrying."
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --repo "$GITHUB_REPOSITORY" ./*
+          if [[ -s "$notes" ]]; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --latest --repo "$GITHUB_REPOSITORY"               --title "Marginalia $version" --notes-file "$notes" ./*
+          else
+            echo "::warning::No release-notes/$GITHUB_REF_NAME.md; creating a draft instead."
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --repo "$GITHUB_REPOSITORY" ./*
+          fi

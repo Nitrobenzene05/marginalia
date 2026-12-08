@@ -1,63 +1,7 @@
 import { t } from './i18n.js';
-const frontTypes = new Set(['title', 'authors', 'metadata', 'abstract', 'keywords']);
-const referencesTypes = new Set(['references', 'refs']);
 const controllers = new WeakMap();
-const modes = new Set(['continuous', 'masonry', 'book']);
+const modes = new Set(['continuous', 'book']);
 
-/** Group the original blocks in reading order. An optional sectionId marks flat section boundaries. */
-export function masonryGroups(blocks) {
-  const groups = [];
-  let prose = [];
-  let heading = [];
-  let section;
-  let hasSection = false;
-
-  function flushProse() {
-    let offset = 0;
-    while (offset < prose.length) {
-      const count = prose.length - offset === 4 ? 2 : 3;
-      groups.push([...heading, ...prose.slice(offset, offset + count)]);
-      heading = [];
-      offset += count;
-    }
-    prose = [];
-  }
-  function flushSection() {
-    flushProse();
-    if (heading.length) groups.push(heading);
-    heading = [];
-  }
-
-  for (const block of blocks) {
-    const type = block.type;
-    const sectionChanged = block.sectionId != null && hasSection && block.sectionId !== section;
-    if (sectionChanged) flushSection();
-    if (block.sectionId != null) {
-      section = block.sectionId;
-      hasSection = true;
-    }
-    if (type === 'heading') {
-      flushSection();
-      heading.push(block);
-    } else if (frontTypes.has(type)) {
-      flushSection();
-      const last = groups.at(-1);
-      if (last && frontTypes.has(last[0].type)) last.push(block);
-      else groups.push([block]);
-    } else if (type === 'figure' || type === 'equation' || type === 'eq' || referencesTypes.has(type)) {
-      flushSection();
-      groups.push([block]);
-    } else if (type === 'caption' && !sectionChanged && prose.length === 0 && !heading.length && groups.at(-1)?.[0].type === 'figure') {
-      groups.at(-1).push(block);
-    } else {
-      prose.push(block);
-    }
-  }
-  flushSection();
-  return groups;
-}
-
-const cardGutter = 20;
 const spreadThreshold = 820;
 const readingSelector = 'h1, h2, h3, h4, p, .m-figure, .equation, .refs li';
 const interactiveSelector = 'button, a, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="button"]';
@@ -67,109 +11,6 @@ function create(doc, tag, className, text) {
   element.className = className;
   if (text) element.textContent = text;
   return element;
-}
-
-function domBlock(element) {
-  let type = element.dataset.blockType || 'paragraph';
-  if (element.matches('.m-title')) type = 'title';
-  else if (element.matches('.m-authors')) type = 'authors';
-  else if (element.matches('.m-disc')) type = 'metadata';
-  else if (element.matches('.m-abstract')) type = 'abstract';
-  else if (element.matches('.m-kw')) type = 'keywords';
-  else if (element.matches('.sec, h2, h3, h4')) type = 'heading';
-  else if (element.matches('.refs')) type = 'references';
-  else if (element.matches('figure')) type = 'figure';
-  else if (element.matches('.equation')) type = 'equation';
-  else if (element.matches('.caption')) type = 'caption';
-  return { type, element };
-}
-
-function mountMasonry(flow, win) {
-  const doc = flow.ownerDocument;
-  const cards = [];
-  let observedWidth;
-  let frame = null;
-
-  function wrap(parent, elements, sectionHeading) {
-    const groups = masonryGroups(elements.map(domBlock));
-    for (const group of groups) {
-      const first = group[0];
-      const card = create(doc, 'div', 'flow-masonry-card');
-      if (frontTypes.has(first.type)) card.classList.add('flow-masonry-front');
-      if (sectionHeading && first.type === 'paragraph') {
-        const label = create(doc, 'div', 'flow-masonry-section', sectionHeading.textContent.trim());
-        label.setAttribute('aria-hidden', 'true');
-        card.append(label);
-      }
-      parent.insertBefore(card, first.element);
-      for (const block of group) card.append(block.element);
-      cards.push({ card, blocks: group });
-    }
-  }
-
-  const top = [...flow.children];
-  let group = [];
-  for (const element of top) {
-    if (element.matches('section')) {
-      wrap(flow, group);
-      group = [];
-      wrap(element, [...element.children], element.querySelector('.sec'));
-    } else group.push(element);
-  }
-  wrap(flow, group);
-
-  function relayout() {
-    const width = flow.clientWidth;
-    if (!width) return;
-    observedWidth = width;
-    const columns = width >= 1440 ? 3 : width >= 980 ? 2 : 1;
-    const columnWidth = (width - (columns - 1) * cardGutter) / columns;
-    const heights = Array(columns).fill(0);
-
-    // Assign widths before reading heights so each pass incurs one layout.
-    for (const { card } of cards) {
-      card.style.width = (card.classList.contains('flow-masonry-front') ? width : columnWidth) + 'px';
-    }
-    for (const { card } of cards) {
-      const full = card.classList.contains('flow-masonry-front');
-      const column = full ? 0 : heights.indexOf(Math.min(...heights));
-      const top = full ? Math.max(...heights) : heights[column];
-      card.style.left = column * (columnWidth + cardGutter) + 'px';
-      card.style.top = top + 'px';
-      const bottom = top + card.offsetHeight + cardGutter;
-      if (full) heights.fill(bottom);
-      else heights[column] = bottom;
-    }
-    flow.style.setProperty('--masonry-height', Math.max(0, Math.max(...heights) - cardGutter) + 'px');
-  }
-
-  function schedule(entries) {
-    if (entries?.every(entry => entry.target === flow && entry.contentRect.width === observedWidth)) return;
-    if (frame !== null) return;
-    frame = win.requestAnimationFrame(() => {
-      frame = null;
-      relayout();
-    });
-  }
-  const observer = win.ResizeObserver ? new win.ResizeObserver(schedule) : null;
-  observer?.observe(flow);
-  for (const { card } of cards) observer?.observe(card);
-  win.addEventListener('resize', scheduleResize);
-
-  function scheduleResize() { schedule(); }
-  return {
-    relayout,
-    destroy() {
-      if (frame !== null) win.cancelAnimationFrame(frame);
-      observer?.disconnect();
-      win.removeEventListener('resize', scheduleResize);
-      for (const { card, blocks } of cards) {
-        if (!flow.contains(card)) continue;
-        card.replaceWith(...blocks.map(block => block.element).filter(element => element.parentNode === card));
-      }
-      flow.style.removeProperty('--masonry-height');
-    },
-  };
 }
 
 function sliceNodes(track) {
@@ -563,8 +404,7 @@ export function setFlowMode(flowEl, mode, { anchor, onPageChange } = {}) {
 
   const win = flowEl.ownerDocument.defaultView;
   flowEl.dataset.flowMode = mode;
-  const layout = mode === 'book' ? mountBook(flowEl, win, onPageChange)
-    : mode === 'masonry' ? mountMasonry(flowEl, win) : null;
+  const layout = mode === 'book' ? mountBook(flowEl, win, onPageChange) : null;
   let destroyed = false;
 
   const controller = {

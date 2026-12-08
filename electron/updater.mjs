@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createMacUpdater } from './updater-mac.mjs';
 import { createWindowsUpdater } from './updater-win.mjs';
 
 const REPO = 'https://github.com/Nitrobenzene05/marginalia';
-const LATEST = 'https://api.github.com/repos/Nitrobenzene05/marginalia/releases/latest';
+const RELEASES_API = 'https://api.github.com/repos/Nitrobenzene05/marginalia/releases';
 const CHECK_INTERVAL = 6 * 60 * 60 * 1000;
 const SEMVER = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const NUMERIC = /^\d+$/;
@@ -88,6 +88,11 @@ function readJson(file) {
   catch { return null; }
 }
 
+function isDirectory(file) {
+  try { return statSync(file).isDirectory(); }
+  catch { return false; }
+}
+
 function remove(file) {
   try { rmSync(file, { force: true }); }
   catch (error) { console.warn('Could not remove updater file:', error.message); }
@@ -110,26 +115,40 @@ function releaseCandidate(raw, platform, arch) {
   return { release, asset, sums, tag: raw.tag_name };
 }
 
+export function detectJustUpdated({ previous, currentVersion, hasPrefs, hasUserData }) {
+  const from = typeof previous === 'string' ? previous : previous?.from;
+  if (parseVersion(from)) {
+    if (from === currentVersion) return null;
+    return { from, to: currentVersion, body: previous?.body ?? '', url: previous?.url ?? `${REPO}/releases` };
+  }
+  if (!hasPrefs && hasUserData) {
+    return { from: null, to: currentVersion, body: '', url: `${REPO}/releases` };
+  }
+  return null;
+}
+
 export function createUpdater({ app, platform = process.platform, arch = process.arch,
   appPath = path.resolve(process.execPath, '../../..'), fetch = globalThis.fetch,
   closeServer = async () => {}, reopenServer = async () => {}, onState = () => {}, loadUpdater } = {}) {
   const currentVersion = app.getVersion();
   const supported = app.isPackaged !== false && (platform === 'win32' || (platform === 'darwin' && appPath.endsWith('.app')));
-  const updateDir = path.join(app.getPath('userData'), 'updates');
+  const userData = app.getPath('userData');
+  const updateDir = path.join(userData, 'updates');
   const prefsPath = path.join(updateDir, 'prefs.json');
   const heartbeatPath = path.join(updateDir, 'boot-ok.json');
   const rollbackPath = path.join(updateDir, 'rollback.json');
   const resumePath = path.join(updateDir, 'resume.json');
   const saved = readJson(prefsPath);
+  const hasPrefs = existsSync(prefsPath);
   const prefs = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
   const previous = prefs.justUpdatedFrom;
-  const previousVersion = typeof previous === 'string' ? previous : previous?.from;
   const rollback = supported ? readJson(rollbackPath) : null;
   if (rollback) remove(rollbackPath);
   const rolledBack = parseVersion(rollback?.failedVersion) && rollback.restoredVersion === currentVersion
     ? { failedVersion: rollback.failedVersion, restoredVersion: rollback.restoredVersion } : null;
-  const justUpdated = !rolledBack && supported && parseVersion(previousVersion) && currentVersion !== previousVersion
-    ? { from: previousVersion, to: currentVersion, body: previous?.body ?? '', url: previous?.url ?? `${REPO}/releases` }
+  const justUpdated = !rolledBack && supported
+    ? detectJustUpdated({ previous, currentVersion, hasPrefs, hasUserData: !hasPrefs
+      && ['Local Storage', 'IndexedDB'].some(name => isDirectory(path.join(userData, name))) })
     : null;
 
   let state = {
@@ -187,6 +206,22 @@ export function createUpdater({ app, platform = process.platform, arch = process
     }
   }
 
+  async function fetchLaunchNotes() {
+    const tag = `v${currentVersion.replace(/^v/, '')}`;
+    try {
+      const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(20_000)]);
+      const response = await request(`${RELEASES_API}/tags/${encodeURIComponent(tag)}`,
+        { Accept: 'application/vnd.github+json' }, signal);
+      if (!response.ok) return;
+      const release = await response.json();
+      if (stopped) return;
+      const body = typeof release?.body === 'string' ? release.body : justUpdated.body;
+      const url = typeof release?.html_url === 'string' && release.html_url.startsWith(REPO + '/releases/')
+        ? release.html_url : justUpdated.url;
+      publish({ justUpdated: { ...justUpdated, body, url } });
+    } catch { /* The update notice already has a fallback link. */ }
+  }
+
   async function check({ manual = false } = {}) {
     if (!supported || stopped || installTask || installDispatched) return state;
     if (transfer || checkTask) {
@@ -201,7 +236,7 @@ export function createUpdater({ app, platform = process.platform, arch = process
         const headers = { Accept: 'application/vnd.github+json' };
         if (prefs.lastEtag && Object.hasOwn(prefs, 'cachedRelease')) headers['If-None-Match'] = prefs.lastEtag;
         const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(20_000)]);
-        const response = await request(LATEST, headers, signal);
+        const response = await request(`${RELEASES_API}/latest`, headers, signal);
         let raw = prefs.cachedRelease;
         if (response.status === 404) raw = null;
         else if (response.status === 429 || (response.status === 403 &&
@@ -403,6 +438,7 @@ export function createUpdater({ app, platform = process.platform, arch = process
       if (readJson(resumePath)?.version !== currentVersion) remove(resumePath);
       savePrefs({ justUpdatedFrom: currentVersion });
     } catch (error) { console.warn('Could not write updater startup heartbeat:', error.message); }
+    if (justUpdated && !String(justUpdated.body).trim()) void fetchLaunchNotes();
     initialTimer = setTimeout(() => {
       void check();
       interval = setInterval(() => { void check(); }, CHECK_INTERVAL);

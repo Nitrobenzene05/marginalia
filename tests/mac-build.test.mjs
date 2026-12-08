@@ -1,4 +1,4 @@
-// Spec: plans/20261207-v80-spec.md §4, plans/20261207-v81-spec.md §4
+// Spec: plans/20261207-v80-spec.md §4, plans/20261207-v81-spec.md §4, plans/20261208-v83-spec.md §4
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ function pngSize(rel) {
 }
 
 test('package.json builds split arm64 / x64 dmgs with ad-hoc signing', () => {
-  assert.equal(pkg.version, '0.8.1');
+  assert.equal(pkg.version, '0.8.3');
   assert.match(pkg.scripts['dist:mac'], /--mac/);
   assert.equal(pkg.scripts.dist, 'electron-builder --win');
   const mac = pkg.build.mac;
@@ -59,5 +59,9 @@ test('one release workflow builds Windows and macOS and drafts the release', () 
   assert.match(yml, /latest\.yml/);
   assert.match(yml, /SHA256SUMS\.txt/);
   assert.match(yml, /--draft/);
+  // plans/20261208-v83-spec.md §4: publish straight away when release notes exist.
+  assert.match(yml, /release-notes\//);
+  assert.match(yml, /--notes-file/);
+  assert.match(yml, /--latest/);
   assert.match(yml, /contents:\s*write/);
 });

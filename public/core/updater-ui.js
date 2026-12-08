@@ -37,9 +37,12 @@ function dismissButton(label, run) {
   return node;
 }
 
+function externalUrl(url) {
+  return typeof url === 'string' && /^https?:\/\//iu.test(url) && URL.canParse(url) ? url : releasesUrl;
+}
+
 function openExternal(url) {
-  const target = typeof url === 'string' && /^https?:\/\//iu.test(url) && URL.canParse(url) ? url : releasesUrl;
-  Promise.resolve(window.marginaliaApp?.openExternal?.(target)).catch(console.error);
+  Promise.resolve(window.marginaliaApp?.openExternal?.(externalUrl(url))).catch(console.error);
 }
 
 function phaseTitle(state) {
@@ -68,8 +71,7 @@ function errorMessage(code, operation) {
   }
 }
 
-function releaseNotes(release) {
-  const md = pickLanguage(release.body, getLang());
+function releaseNotes(md) {
   const notes = element('div', { className: 'update-notes' });
   if (md.trim()) {
     notes.innerHTML = notesToHtml(md);
@@ -126,7 +128,7 @@ export function mountUpdater({ getResumeState, showDialog = (dialog, from) => op
   const rendered = new WeakMap();
   const inFlight = new Set();
   let state;
-  let launchNotes = null;
+  let showLaunchNotes = false;
   let hiddenSlip;
   let hiddenWarning;
   let immediateNotice;
@@ -243,11 +245,11 @@ export function mountUpdater({ getResumeState, showDialog = (dialog, from) => op
     if (focus) (open ? pop.querySelector('button') : chip).focus({ preventScroll: true });
   }
 
-  function openUpdate(from = document.activeElement, updated = null) {
+  function openUpdate(from = document.activeElement, launchNotes = false) {
     if (!dialog.open) dialogTrigger = from;
-    launchNotes = updated;
+    showLaunchNotes = launchNotes;
     setPopover(false);
-    renderDetails($('#update-dialog-content'), 'dlg-update-title', () => closeDialog(dialog), launchNotes);
+    renderDetails($('#update-dialog-content'), 'dlg-update-title', () => closeDialog(dialog), showLaunchNotes);
     void showDialog(dialog, from);
     $('#dlg-update-title').focus({ preventScroll: true });
   }
@@ -260,11 +262,12 @@ export function mountUpdater({ getResumeState, showDialog = (dialog, from) => op
     if (focus) root.querySelector(root === pop ? 'button' : 'h2, button')?.focus({ preventScroll: true });
   }
 
-  function renderDetails(root, id, close, updated = null) {
+  function renderDetails(root, id, close, launchNotes = false) {
+    const updated = launchNotes ? state?.justUpdated : null;
     const release = updated ? { version: updated.to, body: updated.body, url: updated.url } : state?.release;
     const phase = updated ? 'updated' : displayPhase(state);
     const needsPermission = !updated && permissionReady(state);
-    const current = version(updated?.from ?? state?.currentVersion);
+    const current = version(updated ? updated.from : state?.currentVersion);
     const next = version(release?.version);
     const failure = phase === 'error' && errorMessage(state?.error?.code, operation);
     replace(root, JSON.stringify([phase, current, release?.version, release?.body, release?.url, release?.publishedAt, failure, needsPermission]), () => {
@@ -272,16 +275,23 @@ export function mountUpdater({ getResumeState, showDialog = (dialog, from) => op
       heading.tabIndex = -1;
       const head = element('div', { className: 'dlg-head' }, heading, dismissButton(t('关闭'), close));
       const sections = [head];
-      if (release && phase !== 'idle' && phase !== 'checking') {
+      if (release && phase !== 'idle' && phase !== 'checking' && (!updated || updated.from)) {
         const date = dateLabel(release.publishedAt, releaseDate);
         sections.push(element('div', { className: 'update-meta hint' },
-          element('span', { text: t('当前 {0} → 新版 {1}', current, next) }), date && element('time', { text: date })));
+          element('span', { text: updated ? t('从 {0} 升级', current) : t('当前 {0} → 新版 {1}', current, next) }),
+          date && element('time', { text: date })));
       }
       if (phase === 'idle') sections.push(element('p', { text: t('你正在使用 Marginalia {0}，目前没有更新的版本。', current) }));
       if (failure) sections.push(element('p', { className: 'update-error', text: failure }));
       if (['available', 'downloading', 'verifying', 'ready', 'updated'].includes(phase) && release) {
-        sections.push(element('div', { className: 'update-release' }, releaseNotes(release),
-          button(t('在 GitHub 查看完整说明 ↗'), () => openExternal(release.url), 'link')));
+        const md = pickLanguage(release.body, getLang());
+        if (updated && !md.trim()) {
+          sections.push(element('div', { className: 'update-release' },
+            button(t('在 GitHub 上查看本次变化 ↗'), () => openExternal(release.url), 'link')));
+        } else {
+          sections.push(element('div', { className: 'update-release' }, releaseNotes(md),
+            button(t('在 GitHub 查看完整说明 ↗'), () => openExternal(release.url), 'link')));
+        }
       }
       const actions = element('div', { className: 'update-actions' });
       if (phase === 'ready') {
@@ -402,7 +412,7 @@ export function mountUpdater({ getResumeState, showDialog = (dialog, from) => op
     if (!slip.hidden) renderSlip();
     renderWarning();
     renderSettings();
-    if (dialog.open) renderDetails($('#update-dialog-content'), 'dlg-update-title', () => closeDialog(dialog), launchNotes);
+    if (dialog.open) renderDetails($('#update-dialog-content'), 'dlg-update-title', () => closeDialog(dialog), showLaunchNotes);
     document.querySelectorAll('.update-install').forEach(node => { node.disabled = inFlight.has('installNow'); });
     showNotice();
   }
@@ -428,7 +438,7 @@ export function mountUpdater({ getResumeState, showDialog = (dialog, from) => op
     if (next.justUpdated) {
       const updated = next.justUpdated;
       queueNotice(`updated:${updated.to}`, t('已更新到 Marginalia {0}', version(updated.to)),
-        [[t('查看本次变化'), trigger => openUpdate(trigger, updated)]], { duration: 6000 });
+        [[t('查看本次变化'), trigger => openUpdate(trigger, true)]], { duration: 6000 });
     }
     sync();
   }
@@ -455,7 +465,7 @@ export function mountUpdater({ getResumeState, showDialog = (dialog, from) => op
   });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
-    launchNotes = null;
+    showLaunchNotes = false;
     if (dialogTrigger !== document.body) {
       const fallback = !entry.hidden ? chip : $('#btn-settings');
       (dialogTrigger?.isConnected && dialogTrigger.getClientRects().length ? dialogTrigger : fallback).focus({ preventScroll: true });

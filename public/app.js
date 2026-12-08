@@ -1,4 +1,5 @@
 // Marginalia · app shell: import, reader, selection lookup, margin notes, vocabulary, review.
+import './core/ginkgo.js';
 import { t, getLang, langMeta, LANGS, saveLang, discLabel, translateDom } from './core/i18n.js';
 import { openPdf, extractPages, renderPage, pdfTitle } from './core/pdf.js';
 import { startLetterFlight, flushTrails, clearStage } from './core/letterflight.js';
@@ -2366,10 +2367,7 @@ function observeSections() {
       slideIndicator($('#toc-list'), active);
     }
   }, { root: mobileReader() ? null : $('#reader'), rootMargin: '0px 0px -75% 0px' });
-  $$('#flow section, #abstract, #refs').forEach(section => {
-    const target = flowController?.mode === 'masonry' ? readingDestination(section) : section;
-    if (target) sectionObserver.observe(target);
-  });
+  $$('#flow section, #abstract, #refs').forEach(section => sectionObserver.observe(section));
 }
 
 // ---------- views ----------
@@ -2461,12 +2459,13 @@ function stepReadingZoom(mode, direction) {
   if (next !== undefined) setReadingZoom(mode, next);
 }
 
-const flowModes = { continuous: t('连续'), masonry: t('瀑布'), book: t('翻书') };
+const flowModes = { continuous: t('连续'), book: t('翻书') };
 const flowModeKey = 'marginalia.flowMode';
 const flowAnchorKey = paper => 'marginalia.flowAnchor.' + paper.id;
 const bookHintKey = 'marginalia.bookHintSeen';
 const savedFlowMode = localStorage.getItem(flowModeKey);
 let flowMode = Object.hasOwn(flowModes, savedFlowMode) ? savedFlowMode : 'continuous';
+if (savedFlowMode !== null && savedFlowMode !== flowMode) localStorage.setItem(flowModeKey, flowMode);
 let flowController, flowPageFrame, readerSearch, lastBookPage;
 const readingBlocks = () => $$('#flow :is(h1, h2, h3, h4, p, .equation, .m-figure, .refs li)')
   .filter(block => !block.closest('.book-page-slice, .translation, .book-footer, .flow-empty'));
@@ -3848,23 +3847,6 @@ function refreshHighlightRanges() {
       button.classList.toggle('hl-dimmed', Boolean(focus && button.dataset.entry !== focus));
     }
     showSurface(wrapper, true, { transform: 'none' });
-  }
-  const cards = new Map();
-  for (const [block, blockEntries] of blocks) {
-    const card = block.closest('.flow-masonry-card');
-    if (!card) continue;
-    if (!cards.has(card)) cards.set(card, new Set());
-    for (const entry of blockEntries) cards.get(card).add(entry);
-  }
-  for (const card of $$('#flow .flow-masonry-card')) {
-    const entries = [...(cards.get(card) ?? [])];
-    const focused = entries.find(entry => entry.id === focus);
-    const marker = focused ?? entries.find(entry => entry.kind === 'source') ?? entries[0];
-    if (marker) card.dataset.hlKind = marker.kind;
-    else delete card.dataset.hlKind;
-    if (marker?.kind === 'source') card.dataset.hlTone = marker.tone;
-    else delete card.dataset.hlTone;
-    card.classList.toggle('hl-dimmed', Boolean(focus && !focused));
   }
   if (state.view === 'flow' && CSS.highlights && window.Highlight) {
     for (const [name, refs] of ranges) {

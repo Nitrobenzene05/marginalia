@@ -1,0 +1,179 @@
+:is(.scene-ginkgo, .ginkgo-shelf, .ginkgo-reader) { display: none; }
+
+:root[data-theme="ginkgo"] #scene :is(.scene-shards, .star-chart) { display: none; }
+
+:root[data-theme="ginkgo"] #scene .scene-ginkgo {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity var(--ginkgo-fade, 360ms) var(--sc-ease-reveal), visibility 0s;
+}
+
+@starting-style {
+  :root[data-theme="ginkgo"] .scene-ginkgo { opacity: 0; }
+}
+
+:root[data-theme="ginkgo"] body:is(.reading, :has(#review:not([hidden]), #empty[hidden])) #scene .scene-ginkgo {
+  opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s, var(--ginkgo-fade, 360ms);
+}
+
+:root[data-theme="ginkgo"] body:is(.reading, .scene-paused, :has(#review:not([hidden]), #empty[hidden])) .ginkgo-drift,
+:root[data-theme="ginkgo"][data-ginkgo-blurred] .ginkgo-drift {
+  --ginkgo-play: paused;
+}
+
+:root[data-theme="ginkgo"] .ginkgo-drift {
+  position: absolute;
+  left: var(--leaf-x);
+  top: var(--leaf-y);
+  width: var(--leaf-size);
+  aspect-ratio: 1;
+  opacity: var(--leaf-opacity);
+  animation: var(--ginkgo-fall-animation, ginkgo-fall) var(--fall-time) linear var(--fall-delay) infinite;
+  animation-play-state: var(--ginkgo-play, running);
+}
+
+:root[data-theme="ginkgo"] .ginkgo-drift > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(var(--leaf-tilt));
+  transform-origin: 53% 60%;
+  animation: var(--ginkgo-sway-animation, ginkgo-sway) var(--sway-time) ease-in-out var(--sway-delay) infinite;
+  animation-play-state: var(--ginkgo-play, running);
+}
+
+/* Stagger both phases so the leaves are already dispersed across several lanes at first paint. */
+:root[data-theme="ginkgo"] .ginkgo-drift:nth-child(1) {
+  --leaf-x: 12%; --leaf-y: 21%; --leaf-size: 40px; --leaf-opacity: .60; --leaf-tilt: -28deg;
+  --from-x: 6vw; --from-y: -23vh; --fall-time: 23s; --fall-delay: -7s;
+  --sway: 20px; --sway-time: 6.7s; --sway-delay: -1s;
+}
+:root[data-theme="ginkgo"] .ginkgo-drift:nth-child(2) {
+  --leaf-x: 91%; --leaf-y: 13%; --leaf-size: 44px; --leaf-opacity: .66; --leaf-tilt: 24deg;
+  --from-x: 6vw; --from-y: -25vh; --fall-time: 29s; --fall-delay: -11s;
+  --sway: 27px; --sway-time: 7.9s; --sway-delay: -5s;
+}
+:root[data-theme="ginkgo"] .ginkgo-drift:nth-child(3) {
+  --leaf-x: 72%; --leaf-y: 18%; --leaf-size: 32px; --leaf-opacity: .48; --leaf-tilt: -39deg;
+  --from-x: 12vw; --from-y: -29vh; --fall-time: 19s; --fall-delay: -10s;
+  --sway: 18px; --sway-time: 5.7s; --sway-delay: -2s;
+}
+:root[data-theme="ginkgo"] .ginkgo-drift:nth-child(4) {
+  --leaf-x: 93%; --leaf-y: 75%; --leaf-size: 52px; --leaf-opacity: .72; --leaf-tilt: -33deg;
+  --from-x: 7vw; --from-y: -37vh; --fall-time: 31s; --fall-delay: -19s;
+  --sway: 34px; --sway-time: 8.5s; --sway-delay: -3s;
+  display: var(--ginkgo-static-extra, var(--ginkgo-mid-display, none));
+}
+:root[data-theme="ginkgo"] .ginkgo-drift:nth-child(5) {
+  --leaf-x: 77%; --leaf-y: 89%; --leaf-size: 36px; --leaf-opacity: .53; --leaf-tilt: 31deg;
+  --from-x: 10vw; --from-y: -31vh; --fall-time: 37s; --fall-delay: -21s;
+  --sway: 25px; --sway-time: 7.1s; --sway-delay: -4s;
+  display: var(--ginkgo-mid-display, none);
+}
+:root[data-theme="ginkgo"] .ginkgo-drift:nth-child(6) {
+  --leaf-x: 13%; --leaf-y: 68%; --leaf-size: 38px; --leaf-opacity: .58; --leaf-tilt: 11deg;
+  --from-x: 10vw; --from-y: -33vh; --fall-time: 31s; --fall-delay: -19s;
+  --sway: 28px; --sway-time: 6.1s; --sway-delay: -6s;
+  display: var(--ginkgo-static-limit, var(--ginkgo-wide-display, none));
+}
+:root[data-theme="ginkgo"] .ginkgo-drift:nth-child(7) {
+  --leaf-x: 64%; --leaf-y: 15%; --leaf-size: 24px; --leaf-opacity: .38; --leaf-tilt: -11deg;
+  --from-x: 8vw; --from-y: -24vh; --fall-time: 23s; --fall-delay: -10s;
+  --sway: 21px; --sway-time: 7.5s; --sway-delay: -7s;
+  display: var(--ginkgo-static-limit, var(--ginkgo-wide-display, none));
+}
+
+@keyframes ginkgo-fall {
+  0% { transform: translate(var(--from-x), var(--from-y)); opacity: 0; }
+  16%, 83% { opacity: var(--leaf-opacity); }
+  46% { transform: translate(calc(var(--from-x) - var(--ginkgo-wind, 24vh) * .42), calc(var(--from-y) + 26vh)); }
+  100% { transform: translate(calc(var(--from-x) - var(--ginkgo-wind, 24vh)), calc(var(--from-y) + 56vh)); opacity: 0; }
+}
+@keyframes ginkgo-sway {
+  0%, 100% { transform: translateX(calc(-1 * var(--sway))) rotate(calc(var(--leaf-tilt) - 18deg)) scaleX(.84); }
+  50% { transform: translateX(var(--sway)) rotate(calc(var(--leaf-tilt) + 22deg)) scaleX(1); }
+}
+
+@media (min-width: 640px) {
+  :root[data-theme="ginkgo"] .scene-ginkgo { --ginkgo-mid-display: block; }
+}
+@media (min-width: 1056px) {
+  :root[data-theme="ginkgo"] .scene-ginkgo { --ginkgo-wide-display: block; }
+}
+@media (width < 640px) {
+  :root[data-theme="ginkgo"] .scene-ginkgo { --ginkgo-wind: 22vw; }
+  :root[data-theme="ginkgo"] .ginkgo-drift:nth-child(1) { --leaf-size: 30px; --leaf-x: 51%; --leaf-y: 37%; }
+  :root[data-theme="ginkgo"] .ginkgo-drift:nth-child(2) { --leaf-size: 36px; --leaf-x: 83%; --leaf-y: 17%; --from-x: 3vw; }
+  :root[data-theme="ginkgo"] .ginkgo-drift:nth-child(3) { --leaf-size: 26px; --leaf-x: 70%; --leaf-y: 24%; }
+  :root[data-theme="ginkgo"] .ginkgo-drift:nth-child(4) { --leaf-size: 37px; --leaf-x: 85%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="ginkgo"] {
+    --ginkgo-fall-animation: none;
+    --ginkgo-sway-animation: none;
+    --ginkgo-static-extra: block;
+    --ginkgo-static-limit: none;
+    --ginkgo-fade: 150ms;
+  }
+}
+:root[data-theme="ginkgo"][data-reduce-motion] {
+  --ginkgo-fall-animation: none;
+  --ginkgo-sway-animation: none;
+  --ginkgo-static-extra: block;
+  --ginkgo-static-limit: none;
+  --ginkgo-fade: 150ms;
+}
+
+:root[data-theme="ginkgo"] .shelf-cabinet { position: relative; }
+:root[data-theme="ginkgo"] .ginkgo-shelf {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+:root[data-theme="ginkgo"] .ginkgo-shelf > svg {
+  position: absolute;
+  width: 33px;
+  aspect-ratio: 1;
+  right: 24px;
+  top: -4px;
+  transform: rotate(61deg) scaleY(.66);
+  filter: drop-shadow(0 2px 3px rgb(86 58 14 / .12));
+  opacity: .83;
+}
+:root[data-theme="ginkgo"] .ginkgo-shelf > svg + svg {
+  width: 29px;
+  top: auto;
+  bottom: 2px;
+  right: 10px;
+  transform: rotate(-43deg) scaleY(.78);
+  opacity: .68;
+}
+
+@media (min-width: 1584px) {
+  /* The reader's inline padding is reserved desk space even with maximum reflow zoom. */
+  :root[data-theme="ginkgo"] body.reading:not(:has(#review:not([hidden]))) #flow:not([hidden], [data-flow-mode="book"]) + .ginkgo-reader {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: .24;
+  }
+  :root[data-theme="ginkgo"] .ginkgo-reader > svg {
+    position: absolute;
+    width: var(--space-6);
+    aspect-ratio: 1;
+    top: 22%;
+    left: 0;
+    transform: rotate(20deg) scale(.76);
+  }
+  :root[data-theme="ginkgo"] .ginkgo-reader > svg + svg {
+    inset: auto 0 14% auto;
+    transform: rotate(-37deg) scale(.71);
+  }
+}

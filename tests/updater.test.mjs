@@ -1,7 +1,7 @@
 // Spec: plans/20261207-v81-spec.md §2.1, §2.3
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareVersions, isNewer, parseSha256Sums, pickAsset, shouldOffer } from '../electron/updater.mjs';
+import { compareVersions, detectJustUpdated, isNewer, parseSha256Sums, pickAsset, shouldOffer } from '../electron/updater.mjs';
 import { buildSwapScript, preflight } from '../electron/updater-mac.mjs';
 
 test('compareVersions orders release and prerelease versions', () => {
@@ -65,4 +65,17 @@ test('swap script waits, verifies, swaps atomically and rolls back', () => {
   assert.ok(s.includes("'/Users/me/Library/Application Support/Marginalia/updates/boot-ok.json'") || s.includes('"/Users/me/Library/Application Support/Marginalia/updates/boot-ok.json"'));
   const quiet = buildSwapScript({ appPath: '/Applications/Marginalia.app', zipPath: '/tmp/z.zip', pid: 1, heartbeatPath: '/tmp/h.json', version: '0.8.1', relaunch: false });
   assert.doesNotMatch(quiet, /\bopen /);
+});
+
+// Spec: plans/20261208-v83-spec.md §3
+test('detectJustUpdated covers in-app, manual and pre-updater upgrades', () => {
+  const releases = 'https://github.com/Nitrobenzene05/marginalia/releases';
+  assert.deepEqual(detectJustUpdated({ previous: { from: '0.8.1', to: '0.8.3', body: '- 新', url: 'https://x' }, currentVersion: '0.8.3', hasPrefs: true, hasUserData: true }),
+    { from: '0.8.1', to: '0.8.3', body: '- 新', url: 'https://x' });
+  assert.deepEqual(detectJustUpdated({ previous: '0.8.1', currentVersion: '0.8.3', hasPrefs: true, hasUserData: true }),
+    { from: '0.8.1', to: '0.8.3', body: '', url: releases });
+  assert.deepEqual(detectJustUpdated({ previous: undefined, currentVersion: '0.8.3', hasPrefs: false, hasUserData: true }),
+    { from: null, to: '0.8.3', body: '', url: releases });
+  assert.equal(detectJustUpdated({ previous: undefined, currentVersion: '0.8.3', hasPrefs: false, hasUserData: false }), null);
+  assert.equal(detectJustUpdated({ previous: '0.8.3', currentVersion: '0.8.3', hasPrefs: true, hasUserData: true }), null);
 });

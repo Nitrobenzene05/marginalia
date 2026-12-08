@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { applyTheme, currentTheme } from '../public/core/theme.js';
+import { THEMES, applyTheme, currentTheme } from '../public/core/theme.js';
 
 const css = name => readFileSync(new URL('../public/styles/' + name, import.meta.url), 'utf8');
 const tokens = css('tokens.css');
@@ -34,10 +34,10 @@ function contrast(a, b) {
   return (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05);
 }
 
-for (const id of ['lumen', 'obsidian', 'pine', 'walnut']) {
+for (const id of ['lumen', 'obsidian', 'pine', 'walnut', 'ginkgo']) {
   test(id + ' maintains contrast on paper, desktop and shelf', () => {
     const rule = themes.match(new RegExp(':root\\[data-theme="' + id + '"\\]\\s*\\{([^}]+)\\}'));
-    if (id !== 'lumen') assert.ok(rule, 'Expected a standalone dark palette');
+    if (id !== 'lumen') assert.ok(rule, 'Expected a standalone palette');
     const palette = { ...defaultPalette, ...variables(rule?.[1] ?? '') };
     const ink = name => {
       assert.ok(palette['--' + name], 'Expected --' + name);
@@ -102,4 +102,26 @@ test('auto follows live system changes and explicit palettes stop following', t 
   media.dispatchEvent(new Event('change'));
   assert.equal(document.documentElement.dataset.theme, 'pine');
   assert.equal(currentTheme(), 'pine');
+});
+
+// Spec: plans/20261208-v83-spec.md §2
+test('ginkgo is a light theme with blue ink, gold accents and its own sample', () => {
+  const ginkgo = THEMES.find(theme => theme.id === 'ginkgo');
+  assert.ok(ginkgo, 'Expected the ginkgo theme');
+  assert.equal(ginkgo.dark, false);
+  assert.deepEqual(THEMES.map(theme => [theme.id, theme.dark]),
+    [['lumen', false], ['obsidian', true], ['pine', true], ['walnut', true], ['ginkgo', false]]);
+  const rule = themes.match(/:root\[data-theme="ginkgo"\]\s*\{([^}]+)\}/)[1];
+  assert.match(rule, /color-scheme:\s*light/);
+  for (const name of ['--ginkgo-gold', '--ginkgo-gold-light', '--ginkgo-vein']) assert.match(rule, new RegExp(name + ':'));
+  assert.match(themes, /\[data-theme-value="ginkgo"\]/);
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(html, /data-theme-value="ginkgo"/);
+  assert.match(html, /styles\/ginkgo\.css/);
+  assert.match(html, /value="ginkgo"/);
+  assert.match(html, /'ginkgo'/, 'anti-flash whitelist');
+  const leaves = css('ginkgo.css');
+  assert.match(leaves, /\[data-theme="ginkgo"\]/);
+  assert.match(leaves, /prefers-reduced-motion/);
+  assert.match(readFileSync(new URL('../public/core/theme.js', import.meta.url), 'utf8'), /\.dark\b/);
 });
